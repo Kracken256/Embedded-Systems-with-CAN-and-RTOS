@@ -2,8 +2,13 @@ cmake_minimum_required(VERSION 3.20)
 
 project(embedded_can_rtos LANGUAGES CXX)
 
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
 # Header-only library: the chapters include these headers, and the host tests
-# compile them with the warning set the book promises.
+# compile them with the warning set the book promises. -Werror makes the
+# verification target a gate, not a report.
 add_library(embedded INTERFACE)
 target_include_directories(embedded INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/include")
@@ -17,7 +22,10 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     -Wconversion
     -Wsign-conversion
     -Wshadow
-    -Wundef)
+    -Wundef
+    -Werror
+    -fno-exceptions
+    -fno-rtti)
 endif()
 
 if(CMAKE_CROSSCOMPILING)

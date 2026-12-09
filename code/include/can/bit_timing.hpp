@@ -56,6 +56,10 @@ struct BitTiming {
   }
 };
 
+// Descriptive alias locked in SPEC.md §8: the driver-facing name for the
+// prescaler/segment tuple. The compact struct remains the implementation.
+using BitTimingConfig = BitTiming;
+
 // Choose the smallest prescaler that yields a total bit time of 8..25 time
 // quanta, with the sample point close to 80 %. Returns a default (invalid)
 // BitTiming when the clock and rate have no exact solution in that window.

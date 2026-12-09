@@ -58,6 +58,18 @@ local function classify(el)
 end
 
 function Div(el)
+  -- The chapter strapline is a layout environment, not a callout, so it is
+  -- handled before the callout table is consulted.
+  if el.classes:includes("chaptermeta") then
+    if FORMAT:match("latex") then
+      local out = { pandoc.RawBlock("latex", "\\begin{chaptermeta}") }
+      for _, block in ipairs(el.content) do table.insert(out, block) end
+      table.insert(out, pandoc.RawBlock("latex", "\\end{chaptermeta}"))
+      return out
+    end
+    return el
+  end
+
   local class = classify(el)
   if not class then return nil end
 

@@ -94,8 +94,10 @@ render_frontmatter() {
   : > "$out"
   for f in "${sources[@]}"; do
     pandoc "$f" \
+      --from=markdown+tex_math_single_backslash \
       --lua-filter="$BOOK/filters/unnumbered.lua" \
       --lua-filter="$BOOK/filters/boxes.lua" \
+      --lua-filter="$BOOK/filters/include-listings.lua" \
       --lua-filter="$BOOK/filters/tables.lua" \
       --lua-filter="$BOOK/filters/inlinecode.lua" \
       --top-level-division=chapter \
@@ -128,6 +130,7 @@ build_pdf() {
   say "pandoc -> ${tex#$ROOT/}"
   pandoc "$DIST/book-body.md" \
     --standalone \
+    --from=markdown+tex_math_single_backslash \
     --output="$tex" \
     --template="$BOOK/book-template.tex" \
     --metadata-file="$BOOK/metadata.yaml" \
@@ -138,6 +141,7 @@ build_pdf() {
     --metadata class-pt="$(class_pt)" \
     --top-level-division=part \
     --lua-filter="$BOOK/filters/boxes.lua" \
+    --lua-filter="$BOOK/filters/include-listings.lua" \
     --lua-filter="$BOOK/filters/marks.lua" \
     --lua-filter="$BOOK/filters/tables.lua" \
     --lua-filter="$BOOK/filters/inlinecode.lua" \
@@ -214,9 +218,11 @@ build_epub() {
   say "pandoc -> dist/$SLUG.epub"
   pandoc "${inputs[@]}" \
     --output="$DIST/$SLUG.epub" \
+    --from=markdown+tex_math_single_backslash \
     --metadata-file="$BOOK/metadata.yaml" \
     --mathml \
     --lua-filter="$BOOK/filters/boxes.lua" \
+    --lua-filter="$BOOK/filters/include-listings.lua" \
     --lua-filter="$BOOK/filters/tables.lua" \
     --css="$BOOK/styles/epub.css" \
     --toc --toc-depth=2 \

@@ -30,24 +30,69 @@ the running order. Do not hand-edit it; edit the catalogue in the generator.
 
 1. **C++20, freestanding subset.** No exceptions, no RTTI, no virtual
    dispatch in hot paths, no dynamic allocation in the interrupt path.
-   `<array>`, `<cstdint>`, `<cstddef>`, `<type_traits>`, and `<concepts>` are
-   acceptable; `<iostream>`, `<functional>`, `<memory>`, `<regex>`, and
-   `<thread>` are not used in library headers.
+   `<array>`, `<span>`, `<cstdint>`, `<cstddef>`, `<type_traits>`, and
+   `<concepts>` are acceptable; `<iostream>`, `<functional>`, `<memory>`,
+   `<regex>`, and `<thread>` are not used in library headers.
 2. **MISRA C++:2023 intent.** Explicit conversions, no implicit narrowing, no
    pointer arithmetic beyond array bounds, no `reinterpret_cast` outside the
    HAL register layer, no `goto`, no unused parameters, no magic numbers with
    semantic meaning. Deviations are documented next to the code.
 3. **One source of truth for registers.** Register addresses and bit fields
    live behind `embedded::hal::Register` and `embedded::hal::Field`; a chapter
-   must not cast an integer to a pointer directly.
+   must not cast an integer to a pointer directly. A register field is never a
+   C++ bit-field.
 4. **Static storage.** Tasks, frames, queues, and pools have a compile-time
    capacity. If a chapter needs a dynamic structure, it builds a fixed-capacity
    one.
 5. **The invariant is the test.** A chapter's core invariant must be
    expressible as a host-side test in `code/tests/` and must fail if the
    invariant is broken.
-6. **No warnings.** `-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion`
-   must stay clean. `make verify-code` enforces the build and the tests.
+6. **No warnings.** The normative flags are:
+   `-std=c++20 -Wall -Wextra -Werror -pedantic -Wconversion
+   -Wsign-conversion -Wshadow -Wundef -fno-exceptions -fno-rtti`.
+   `make verify-code` enforces the build and the tests.
+7. **Errors are values.** A fallible operation returns
+   `embedded::Expected<T, E>`; it does not throw, set a global error code, or
+   silently return a sentinel that overlaps the domain.
+8. **Code in the book is code in the tree.** Every production listing is
+   extracted from a header or test that compiles. No `// TODO`, no `...`, no
+   invented API, no pseudo-code in a production listing.
+
+## Chapter authoring standard
+
+Every chapter is written as a reference-manual entry, not an outline. The body
+is 3,500–5,500 words excluding code, tables, and the variable table. The required
+order is:
+
+1. `## Chapter title` and a `.chaptermeta` line.
+2. Hook and a `.designcard` or `.patterncard` that states the core invariant.
+3. **Learning Objectives** — 4–6 measurable engineering outcomes.
+4. **The Problem** — a named industrial failure with the mechanism that causes
+   it, not a generic description.
+5. **The Solution** — the invariant and the mechanism that enforces it.
+6. **Theoretical Foundations** — first-principles silicon, bus physics, or
+   kernel mechanics.
+7. **Mathematical Derivation** — every formula derived step by step in
+   `$$ ... $$`, with a variable and unit table immediately after it.
+8. **Pattern Recognition** — a cue → mechanism table a reader can use on a new
+   problem.
+9. **Structured Diagrams** — at least one ASCII or Mermaid timing, state, or
+   memory diagram and at least one bit-level register or layout table.
+10. **Implementation** — complete verified C++20 from `code/include`, with
+    Flash/SRAM footprint, time complexity, and MISRA rationale.
+11. **Lab 1 — Guided**, **Lab 2 — Independent**, **Lab 3 — Challenge**.
+12. **Common Pitfalls** — 3–4 real failure modes with root cause and fix, each
+    in a `.pitfall` callout.
+13. **Chapter Summary** and **Exercises** — exactly five rigorous problems
+    (mathematical, register-level, and C++20 design/debugging).
+14. **Connections** — forward and backward links by chapter number.
+
+Every exercise has a complete worked solution appended to
+`appendices/app-c-solutions-manual.md` in the same turn the chapter is written.
+No chapter is marked finished while its `.draftnote` remains, while a listing
+is unverified, or while an exercise lacks a solution. Cross-references use
+"Chapter 7" or "Appendix B", never a page number. The nomenclature and symbols
+in `SPEC.md` §11 are mandatory; a local symbol gets its own variable table.
 
 ## Manuscript conventions
 
@@ -110,3 +155,40 @@ overwrites them and is only for a deliberate re-scaffold.
 - `code/tests/` — the executable form of each invariant.
 - `book/styles/preamble.tex` — interior design tokens and callout environments.
 - `scripts/scaffold_chapters.py` — the catalogue and chapter template.
+## Parallel authoring contract
+
+Chapters 2–17, the volume openers, and Appendices A/B are authored in parallel.
+Each task owns exactly four paths:
+
+1. one chapter Markdown file (or one front-matter/appendix file);
+2. one header under `code/include/` from the registry in `SPEC.md` §14;
+3. one host test `code/tests/test_chNN.cpp`;
+4. one staging solution file `appendices/solutions/sol-chNN.md`.
+
+No task edits `SPEC.md`, `AGENTS.md`, `Makefile`, `code/CMakeLists.txt`,
+`code/tests/CMakeLists.txt`, `book/contents.txt`, the scaffold generator, or a
+shared base header in `SPEC.md` §15. A task that needs a shared change reports
+it; the orchestrator makes the change once and rebuilds everything.
+
+The chapter header is self-contained and uses the reserved public symbols in
+`SPEC.md` §14. Helpers are welcome, but a reserved name is defined by one header
+only. A chapter may wrap a base type; it may not redefine one.
+
+The test is the executable form of the chapter invariant. It includes the
+chapter header and `test_support.hpp`, uses `CHECK(...)`, and returns
+`embedded::test::finish("test_chNN")`. It must fail when the invariant is
+broken, not merely execute the happy path.
+
+Verification is not optional and is not delegated to the reader:
+
+```bash
+g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Wconversion \
+    -Wsign-conversion -Wshadow -Wundef -fno-exceptions -fno-rtti \
+    -Icode/include -Icode/tests code/tests/test_chNN.cpp -o /tmp/test_chNN
+/tmp/test_chNN
+```
+
+A chapter is finished only when that command prints `test_chNN: ok`, the
+`.draftnote` block is gone, the five worked solutions exist, and the code fences
+in the Markdown are the compiled header or test verbatim. No `TODO`, `TBD`,
+`...`, pseudo-code, or invented API survives a chapter.

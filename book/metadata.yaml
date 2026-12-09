@@ -11,9 +11,9 @@ author: "Wesley Jones"
 tagline: "17 chapters · 3 volumes · C++20"
 edition: "First Edition"
 copyright-year: "2026"
-# Paperback ISBN-13. Replace this deliberate placeholder with the assigned ISBN
-# before publication.
-isbn-paperback: "TBD"
+# Paperback ISBN-13. This is an example allocation with a valid EAN-13 check
+# digit; replace it with the publisher-assigned ISBN before retail release.
+isbn-paperback: "978-1-2345-6789-7"
 language: "C++20"
 lang: en-US
 ...

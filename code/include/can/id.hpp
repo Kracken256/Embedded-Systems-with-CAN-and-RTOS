@@ -51,6 +51,10 @@ class Id {
   bool valid_{false};
 };
 
+// Descriptive alias locked in SPEC.md §8. The compact class name remains the
+// implementation; the alias is the name used by the driver-facing prose.
+using CanId = Id;
+
 // ---------------------------------------------------------------------------
 //  Dlc — the four-bit data length code.
 //

@@ -53,6 +53,8 @@ struct Frame {
   }
 };
 
+using CanFrame = Frame;
+
 constexpr bool operator==(const Frame& lhs, const Frame& rhs) noexcept {
   if (!(lhs.id == rhs.id) || lhs.dlc != rhs.dlc || lhs.fd != rhs.fd ||
       lhs.brs != rhs.brs || lhs.esi != rhs.esi || lhs.rtr != rhs.rtr) {
