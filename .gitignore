@@ -1,0 +1,31 @@
+# Build output
+dist/
+
+# CMake / code builds
+code/build/
+code/build-*/
+
+# LaTeX intermediates (in case TeX is run by hand)
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+
+# Python
+__pycache__/
+*.pyc
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# Notes: the generated cover files, interior motifs, and highlight themes are
+# committed on purpose — they are deliverables, not build noise. Regenerate them
+# with ./build.sh cover and scripts/make_highlight_theme.py.

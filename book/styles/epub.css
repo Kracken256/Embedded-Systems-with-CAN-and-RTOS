@@ -1,0 +1,143 @@
+/* ===========================================================================
+   book/styles/epub.css — stylesheet for the reflowable Kindle edition.
+
+   The LaTeX interior and the EPUB share the same palette (book/styles/
+   preamble.tex) and the same callout vocabulary (book/filters/boxes.lua).
+   Kindle ignores most CSS, but colours, margins, and borders survive.
+   =========================================================================== */
+
+body {
+  font-family: "Noto Serif", Georgia, serif;
+  line-height: 1.5;
+  margin: 0 5%;
+  color: #101828;
+}
+
+h1, h2, h3, h4, h5 {
+  font-family: "Lato", "Helvetica Neue", sans-serif;
+  color: #16233F;
+  line-height: 1.2;
+  page-break-after: avoid;
+}
+
+h1 { font-size: 1.7em; margin: 2em 0 0.6em; }
+h2 { font-size: 1.35em; margin: 2em 0 0.5em; }
+h3 { font-size: 1.08em; margin: 1.4em 0 0.35em; }
+h4 { font-size: 1.02em; margin: 1.2em 0 0.35em; }
+h5 {
+  font-size: 0.95em;
+  margin: 1em 0 0.3em;
+  color: #0E6E62;
+}
+
+p { margin: 0.55em 0; text-indent: 1.15em; }
+p:first-of-type { text-indent: 0; }
+
+code, pre, kbd, samp {
+  font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+  font-size: 0.88em;
+}
+
+code { color: #2B3A67; }
+
+pre {
+  background: #F5F4EF;
+  border-left: 3px solid #0E6E62;
+  padding: 0.6em 0.8em;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+blockquote {
+  margin: 1em 0 1em 1.2em;
+  font-style: italic;
+  color: #3b4252;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1em 0;
+  font-size: 0.86em;
+}
+
+th {
+  background: #16233F;
+  color: #F5F2EA;
+  text-align: left;
+  padding: 0.3em 0.4em;
+  font-family: "Lato", sans-serif;
+}
+
+td {
+  border-bottom: 1px solid #CFC8B8;
+  padding: 0.3em 0.4em;
+  vertical-align: top;
+}
+
+tr:nth-child(even) td { background: #F4F1E9; }
+
+/* --- Callout boxes (see book/filters/boxes.lua) ------------------------- */
+
+div.cpbox {
+  margin: 1.1em 0;
+  padding: 0.7em 0.9em;
+  background: #F4F1E9;
+  border-left: 4px solid #0E6E62;
+}
+
+div.cpbox > p:first-child {
+  font-family: "Lato", sans-serif;
+  font-size: 0.8em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #0E6E62;
+  margin-bottom: 0.45em;
+  text-indent: 0;
+}
+
+div.cpbox.designcard { border-left-color: #16233F; }
+div.cpbox.designcard > p:first-child { color: #16233F; }
+div.cpbox.patterncard { border-left-color: #16233F; }
+div.cpbox.patterncard > p:first-child { color: #16233F; }
+div.cpbox.insight { border-left-color: #0E6E62; }
+div.cpbox.pitfall { border-left-color: #9C3B24; }
+div.cpbox.pitfall > p:first-child { color: #9C3B24; }
+div.cpbox.practice { border-left-color: #2B3A67; }
+div.cpbox.practice > p:first-child { color: #2B3A67; }
+div.cpbox.solution { border-left-color: #2B3A67; }
+div.cpbox.solution > p:first-child { color: #2B3A67; }
+div.cpbox.checkpoint { border-left-color: #B4771A; }
+div.cpbox.checkpoint > p:first-child { color: #B4771A; }
+div.cpbox.budget { border-left-color: #16233F; }
+div.cpbox.budget > p:first-child { color: #16233F; }
+div.cpbox.note { border-left-color: #5B6472; }
+div.cpbox.note > p:first-child { color: #5B6472; }
+div.cpbox.draftnote {
+  background: transparent;
+  border-left: 3px dotted #CFC8B8;
+  color: #5B6472;
+  font-size: 0.92em;
+}
+
+/* Chapter meta strapline: "Chapter 12 of 36 · Part III · CPU …" */
+div.chaptermeta {
+  font-family: "Lato", sans-serif;
+  font-size: 0.78em;
+  color: #5B6472;
+  border-bottom: 1px solid #CFC8B8;
+  padding-bottom: 0.5em;
+  margin-bottom: 1.2em;
+}
+
+div.partintro { border-left-color: #0E6E62; }
+
+/* Figures */
+figure { margin: 1.2em 0; text-align: center; }
+figcaption {
+  font-family: "Lato", sans-serif;
+  font-size: 0.82em;
+  color: #5B6472;
+  margin-top: 0.4em;
+}

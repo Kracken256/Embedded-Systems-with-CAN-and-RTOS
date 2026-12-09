@@ -1,0 +1,20 @@
+---
+# ---------------------------------------------------------------------------
+# Single source of truth for book-level metadata.
+# These values feed the LaTeX title page, running heads, PDF metadata,
+# the EPUB title page, and the KDP cover generator.
+# ---------------------------------------------------------------------------
+title: "Embedded Systems with CAN and RTOS"
+subtitle: "A Practical Guide to Real-Time Firmware, CAN Networking, and Concurrent System Design"
+short-title: "Embedded Systems with CAN and RTOS"
+author: "Wesley Jones"
+tagline: "17 chapters · 3 volumes · C++20"
+edition: "First Edition"
+copyright-year: "2026"
+# Paperback ISBN-13. Replace this deliberate placeholder with the assigned ISBN
+# before publication.
+isbn-paperback: "TBD"
+language: "C++20"
+lang: en-US
+...
+---

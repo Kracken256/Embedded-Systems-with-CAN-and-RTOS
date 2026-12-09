@@ -1,0 +1,97 @@
+% ===========================================================================
+%  Embedded Systems with CAN and RTOS — Pandoc LaTeX template
+%
+%  Architecture
+%  ------------
+%  *  pandoc's syntax-highlighting macros -> Highlighting/Shaded verbatim
+%  *  book/styles/preamble.tex           -> typography, colours, boxes, headers
+%  *  book/frontmatter/*.tex             -> designed meta pages
+%  *  --include-before-body              -> rendered Markdown front matter
+%  *  the document body                  -> volumes, chapters, appendices
+% ===========================================================================
+
+% The trim is applied by geometry in the preamble, which reads \cpTrimW and
+% \cpTrimH defined below from book/config.env. The standard classes do not
+% understand a "paper=W:H" option, so it lives with geometry.
+\documentclass[$if(class-pt)$$class-pt$$else$10$endif$pt,twoside,openright]{book}
+
+% Render mode for book/styles/preamble.tex.
+\def\cpMode{$if(print-mode)$$print-mode$$else$color$endif$}
+\def\cpTrimW{$trim-width$}
+\def\cpTrimH{$trim-height$}
+\def\cpClassPt{$if(class-pt)$$class-pt$$else$10$endif$}
+\def\cpBodyPt{$if(body-pt)$$body-pt$$else$10$endif$}
+\newcommand{\cpTrimLabel}{\cpTrimW\,\ensuremath{\times}\,\cpTrimH}
+
+$highlighting-macros$
+
+% Fallbacks for the highlighting token macros, so code blocks in the front
+% matter are styled even when the body itself has no listings.
+$if(mono-highlight)$
+\input{book/styles/highlighting-macros-mono.tex}
+$else$
+\input{book/styles/highlighting-macros.tex}
+$endif$
+
+\input{book/styles/preamble.tex}
+
+% --- Helper macros normally supplied by Pandoc's default template ----------
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\providecommand{\pandocbounded}[1]{#1}
+
+% --- Metadata macros (single source: book/metadata.yaml) -------------------
+\newcommand{\booktitle}{$title$}
+\newcommand{\booksubtitle}{$subtitle$}
+\newcommand{\bookshorttitle}{$short-title$}
+\newcommand{\bookauthor}{$author$}
+\newcommand{\booktagline}{$tagline$}
+\newcommand{\bookedition}{$edition$}
+\newcommand{\bookcopyrightyear}{$copyright-year$}
+\newcommand{\bookisbnpaperback}{$isbn-paperback$}
+\newcommand{\booklanguage}{$language$}
+
+\hypersetup{
+  pdftitle    = {\booktitle: \booksubtitle},
+  pdfauthor   = {\bookauthor},
+  pdfsubject  = {Embedded systems, real-time operating systems, CAN bus,
+                 and concurrent system design in C++20},
+  pdfkeywords = {embedded systems, CAN bus, CAN FD, RTOS, real-time firmware,
+                 microcontroller, concurrency, C++20, MISRA},
+  pdfcreator  = {Pandoc + XeLaTeX},
+}
+
+\begin{document}
+
+% ===========================  FRONT MATTER  ================================
+\frontmatter
+\pagestyle{empty}
+
+\input{book/frontmatter/00-titlepage.tex}
+\clearpage
+\input{book/frontmatter/01-copyright.tex}
+\cleardoublepage
+\input{book/frontmatter/02-dedication.tex}
+\cleardoublepage
+\input{book/frontmatter/03-epigraph.tex}
+\cleardoublepage
+
+\pagestyle{fancy}
+\input{book/frontmatter/04-contents.tex}
+
+$for(include-before)$
+$include-before$
+$endfor$
+
+% =============================  MAIN MATTER  ===============================
+\mainmatter
+$body$
+
+% ===========================  BACK MATTER  =================================
+\backmatter
+\input{book/frontmatter/90-colophon.tex}
+
+% End on an even page count so that a printed spread has both leaves.
+\cleardoublepage
+
+\end{document}
