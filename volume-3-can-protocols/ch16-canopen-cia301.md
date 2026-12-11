@@ -1,7 +1,7 @@
 ## CANopen, CiA 301
 
 ::: {.chaptermeta}
-Chapter 16 of 17 · Volume III · Time O(1) object access · Space O(1) per object
+Chapter 16 of 37 · Volume III · test_ch16
 :::
 
 At 07:12 on a February morning, the hydraulic power unit on the Line 4 plant
@@ -586,8 +586,7 @@ and compares with period times factor only after the node has been seen.
 `PdoServer` owns four TPDO and four RPDO slots. `configure` is the only entry
 point that changes a mapping; it enforces pre-operational state, then walks
 the entries once, checking existence, length equality, direction-compatible
-access, and duplication, with the payload budget checked before the walk.
-`default_cob_id` encodes the affine arithmetic of the connection set.
+access, and duplication.
 `transmit` packs values by declared lengths, least significant byte first,
 and gates on state, enable, and inhibit time; `receive` selects an RPDO by
 COB-ID, requires the DLC to match the mapped payload, and writes unpacked
@@ -616,39 +615,68 @@ and writes, a segmented upload of the 64-bit object, a segmented download with
 toggles, and every abort path, including `frames_for(8) = 6` and
 `frames_for(64) = 22`. Each check fails if its gate is removed.
 
-```cpp
-@@INCLUDE:code/include/proto/ch16_canopen_stack.hpp@@
-```
+The dictionary build validates strict order and a 64-entry ceiling before an
+object exists.
 
 ```cpp
-@@INCLUDE:code/tests/test_ch16.cpp@@
+@@EXCERPT:code/include/proto/ch16_canopen_stack.hpp:85:105@@
 ```
 
-**Footprint.** On a 32-bit target the dictionary dominates: 64 descriptors of
-6 bytes (384 bytes), 64 values of 8 bytes (512 bytes), and a count — about
-900 bytes of SRAM with no per-access allocation. The PDO server holds eight
-slots of about 54 bytes each, roughly 430 bytes. The NMT controller is under
-100 bytes with four watch entries, and the SDO state plus its eight-byte
-buffer is under 64 bytes. An optimized Cortex-M4 build is well under 4 KiB of
-`.text`.
+`read` and `write` share one binary search; `write` checks
+`fitted_mask(bit_length)`.
 
-**Time complexity.** Dictionary access is a binary search bounded by
-\(\lceil \log_2(N+1) \rceil \le 7\) probes, each a constant-time comparison.
-PDO configuration is \(O(m^2)\) from the duplicate check with \(m \le 8\);
-packing and unpacking are \(O(m)\). SDO `serve` is \(O(1)\) per frame plus a
-seven-byte copy per segment. NMT commands are \(O(1)\), and `poll` is
-\(O(1)\) per watched node with a four-node cap. No operation depends on the
-number of objects on the bus.
+```cpp
+@@EXCERPT:code/include/proto/ch16_canopen_stack.hpp:123:149@@
+```
+
+`find_slot` returns the insertion point; `hit` turns it into a match.
+
+```cpp
+@@EXCERPT:code/include/proto/ch16_canopen_stack.hpp:170:195@@
+```
+
+`configure` enforces pre-operational state and checks the payload budget before
+the entry walk.
+
+```cpp
+@@EXCERPT:code/include/proto/ch16_canopen_stack.hpp:543:597@@
+```
+
+`serve` dispatches on the command specifier; expedited payloads travel in the
+initiate frame.
+
+```cpp
+@@EXCERPT:code/include/proto/ch16_canopen_stack.hpp:820:852@@
+```
+
+The test excerpt pins the telemetry TPDO packing and the inhibit gate.
+
+```cpp
+@@EXCERPT:code/tests/test_ch16.cpp:484:520@@
+```
+
+**Footprint.** The dictionary dominates: 64 descriptors of 6 bytes (384),
+64 values of 8 bytes (512), and a count — about 900 bytes of SRAM with no
+per-access allocation. The PDO server holds eight slots of about 54 bytes each,
+roughly 430 bytes. The NMT controller is under 100 bytes with four watch
+entries, and the SDO state plus its eight-byte buffer is under 64 bytes. An
+optimized Cortex-M4 build is well under 4 KiB of `.text`.
+
+**Cost.** Dictionary access performs at most
+\(\lceil \log_2(N+1) \rceil \le 7\) probes, each one comparison. PDO
+configuration compares at most \(m(m-1)/2 = 28\) pairs for \(m \le 8\); packing
+and unpacking touch \(m\) entries. SDO `serve` copies at most seven bytes per
+segment. NMT commands touch fixed state, and `poll` is bounded by four watched
+nodes. No operation depends on the number of objects on the bus.
 
 **MISRA C++:2023 rationale.** Every narrowing conversion is an explicit
 `static_cast`; every shift masks its operand or is proven in range by the
 declared length. There is no pointer arithmetic beyond span indexing, no
-`reinterpret_cast`, no `const_cast`, no dynamic allocation, no exception, no
-RTTI, and no virtual dispatch. Magic numbers other than zero and one — 64
-objects, 8 entries, 4 PDOs, 7 segment bytes, the COB-ID bases, and the abort
-codes — are named constants at their boundary. All fallible operations return
-`Expected`, so an ignored configuration result is a `[[nodiscard]]` warning
-rather than an unconfigured node.
+`reinterpret_cast` or `const_cast`, no dynamic allocation, exception, RTTI, or
+virtual dispatch. Semantic constants — 64 objects, 8 entries, 4 PDOs, 7 segment
+bytes, the COB-ID bases, and abort codes — are named at their boundary. All
+fallible operations return `Expected`, so an ignored configuration result is a
+`[[nodiscard]]` warning rather than an unconfigured node.
 
 ### Lab 1 — Guided: Build an object dictionary
 

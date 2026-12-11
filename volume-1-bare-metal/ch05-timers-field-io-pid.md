@@ -1,7 +1,7 @@
 ## Timers, Field I/O, PID
 
 ::: {.chaptermeta}
-Chapter 5 of 17 · Volume I · Time O(1) per tick · Space O(1) state
+Chapter 5 of 37 · Volume I · test_ch05
 :::
 
 ::: {.designcard title="Core invariant"}
@@ -794,31 +794,38 @@ register is 32 bits wide and is accessed as a single word.
 
 ### Implementation — Verified C++20
 
-The implementation separates five concerns:
+The implementation separates the register map from the arithmetic. `PwmTimer`
+owns the timer constants and duty/period arithmetic; `DeadTime` owns the `DTG`
+encoding; `FieldInput` owns the sensor scaling; `PidController` owns the loop.
+The excerpts show the parts that carry the chapter's invariants.
 
-- `FixedQ<IntBits, FracBits>` owns Qm.n, saturation, and the product shift;
-- `DeadTime` owns `BDTR.DTG` encoding and the nanosecond-to-tick conversion;
-- `PwmTimer` owns the register constants and duty, period, and dead-time
-  arithmetic;
-- `FieldInput` owns 4–20 mA and divider scaling;
-- `PidController`, `EmaFilter`, `Median5`, and `SlewLimit` own loop arithmetic
-  and filters.
-
-A target adapter may wrap the `PwmTimer` constants in `Register<>`; the
-compare-value arithmetic does not know whether the register is memory or a
-test double.
+`encode()` is monotonic and rounds up at every group boundary, so the physical
+dead time is never shorter than requested. `decode()` is its inverse.
 
 ```cpp
-@@INCLUDE:code/include/hal/ch05_pwm_pid.hpp@@
+@@EXCERPT:code/include/hal/ch05_pwm_pid.hpp:163:220@@
 ```
 
-The host test covers Q10.6 range and resolution, the four dead-time groups
-and their boundaries, duty conversion and clamp, the 4–20 mA example, the P,
-I, and D responses, anti-windup at both limits, derivative-on-measurement, and
-the EMA step response.
+The field-input conversion is an affine map from ADC counts to engineering
+units; the current helper applies the shunt equation after the same conversion.
 
 ```cpp
-@@INCLUDE:code/tests/test_ch05.cpp@@
+@@EXCERPT:code/include/hal/ch05_pwm_pid.hpp:289:324@@
+```
+
+The PID update computes the derivative on the measurement, clamps the
+integrator to the output limits, and then refuses to integrate further in the
+direction that would deepen saturation.
+
+```cpp
+@@EXCERPT:code/include/hal/ch05_pwm_pid.hpp:486:538@@
+```
+
+The host test drives the integrator into the upper limit with a positive error,
+then checks that the integral term has not grown despite the saturated output.
+
+```cpp
+@@EXCERPT:code/tests/test_ch05.cpp:176:191@@
 ```
 
 The verification command is:
@@ -848,10 +855,10 @@ The footprint on the Cortex-M4F follows from the data members:
 | `Median5` | 28 B | five floats, one index, one median |
 | `SlewLimit` | 12 B | two floats, one bool, padding |
 
-The time complexity is \(O(1)\) per timer tick, \(O(1)\) per PID update, and
-\(O(1)\) per sample for the EMA and slew limit. The median-of-five is a fixed
-sort of five elements, which is also \(O(1)\) with a constant that the
-compiler can see. No operation allocates, blocks, or throws.
+Each timer tick, PID update, EMA sample, and slew-limit sample touches a fixed
+number of floating-point operations. The median-of-five is a fixed sort of five
+elements, with a comparison count the compiler can see. No operation allocates,
+blocks, or throws.
 
 MISRA C++:2023 rationale for the header:
 

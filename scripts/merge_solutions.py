@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Merge the staging solutions into Appendix C.
 
-Chapter 1 already lives in the manual; Chapters 2-17 arrive as
+Chapter 1 already lives in the manual; Chapters 2-37 arrive as
 appendices/solutions/sol-chNN.md. A staging file starts with the worked
 solution body (a leading `### Chapter` or `#` heading is dropped), so the merge
 inserts exactly one chapter heading and one separator.
@@ -44,7 +44,7 @@ def main() -> int:
         text = text[:marker.start()].rstrip() + "\n"
 
     missing: list[int] = []
-    for n in range(2, 18):
+    for n in range(2, 38):
         sol = ROOT / "appendices/solutions" / f"sol-ch{n:02d}.md"
         if not sol.is_file():
             missing.append(n)

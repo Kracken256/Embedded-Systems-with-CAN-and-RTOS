@@ -362,8 +362,8 @@ The effects are summarised in one table:
 | canary | checked before blocking | checked before unblocking |
 | frame | saved by the outgoing switch | unchanged |
 
-Both operations are \(O(1)\): one list insert or none, one bitmap lookup, and no
-loop over tasks. The blocked task's saved frame stays in its stack, so the
+Both operations touch a fixed number of fields: one list insert or none, one
+bitmap lookup, and no loop over tasks. The blocked task's saved frame stays in its stack, so the
 context survives any number of switches while it waits.
 
 The host test uses three tasks: `worker` at priority 1, `other` at priority 3,

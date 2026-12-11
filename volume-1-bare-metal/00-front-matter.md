@@ -401,7 +401,7 @@ because each stage answers a question the previous stage raises.
 4. **Derivation.** The formula step by step, with a variable and unit table.
 5. **Pattern recognition.** A cue-to-mechanism table.
 6. **Diagrams.** A timing, state, or memory diagram and a layout table.
-7. **Implementation.** Compiled C++20, footprint, complexity, MISRA rationale.
+7. **Implementation.** Compiled C++20, footprint, worst-case cost, MISRA rationale.
 8. **Labs.** Guided, Independent, Challenge.
 9. **Pitfalls.** Root cause, symptom, fix.
 10. **Summary and exercises.** Exactly five problems, solved in Appendix C.

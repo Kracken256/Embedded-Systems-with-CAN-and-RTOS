@@ -1,7 +1,7 @@
 ## Scheduling, WCET, RTA
 
 ::: {.chaptermeta}
-Chapter 8 of 17 · Volume II · Time O(N²·I) analysis, O(N³·I) Audsley · Space O(N) state
+Chapter 8 of 37 · Volume II · test_ch08
 :::
 
 On 4 July 1997 the Pathfinder lander began resetting itself within minutes of
@@ -525,34 +525,45 @@ self-hosted monitor that writes `CYCCNTENA` and sees no counting should read
 
 ### Implementation — Verified C++20
 
-The header defines the four reserved types and nothing that the rest of the
-book already owns. `RtaTask` carries the four cycle counts and a name pointer;
-`RtaAnalysis<Capacity>` stores the tasks in priority order and returns a report
-by value; `WcetProfiler<MaxSamples>` stores every accepted sample and exposes
-the maximum; `PriorityCeilingMutex<Ceiling>` makes the ceiling part of the type,
-so a run-time value cannot silently replace it, and `lock` rejects a caller
-whose base priority is more urgent than the declared ceiling. Every fallible
-operation returns `Expected<T, E>`. The analysis, the profiler, and the mutex
-allocate nothing, throw nothing, and use no virtual dispatch. The DWT register
-aliases are local to this header and go through `hal/register.hpp`, so the
-register addresses stay in one layer.
+The header defines the four reserved types and nothing the rest of the book
+already owns. The excerpts show the profiler's bounded sample policy, the exact
+response-time recurrence, and the priority-ceiling handoff. `RtaTask` carries the
+four cycle counts and a name pointer; `RtaAnalysis<Capacity>` stores the tasks
+in priority order and returns a report by value. Every fallible operation
+returns `Expected<T, E>`.
+
+`add_sample()` stores every accepted sample, updates the maximum and minimum,
+and refuses to overwrite when the fixed window is full. It deliberately has no
+mean accessor: an average is not a bound on the next release.
 
 ```cpp
-@@INCLUDE:code/include/rtos/ch08_rta_profiler.hpp@@
+@@EXCERPT:code/include/rtos/ch08_rta_profiler.hpp:117:183@@
 ```
 
-The host test is the executable form of the invariant. It contains a set that
-passes utilisation and the exact test with \(B = 0\) and fails once \(B\) is
-added, the exact boundary at which the verdict flips, a rate-monotonic set, an
-Audsley set that rate-monotonic order misses, a divergent set that must report
-`inconclusive` rather than a pass, and a profiler that must report the maximum
-rather than the mean. Two further cases drive the priority-ceiling mutex: one
-observes the ceiling violation, the recursive-lock rejection, and the ownership
-handoff; the other fills the four-entry wait queue and shows that a fifth
-waiter is refused rather than allowed to overwrite a recorded one.
+The response-time recurrence is evaluated against an explicit higher-priority
+mask, so the fixed-priority analysis and the Audsley candidate test share one
+implementation. The iteration limit turns a divergent recurrence into
+`inconclusive`, not a pass.
 
 ```cpp
-@@INCLUDE:code/tests/test_ch08.cpp@@
+@@EXCERPT:code/include/rtos/ch08_rta_profiler.hpp:389:436@@
+```
+
+The mutex makes the ceiling a template argument. `lock()` rejects a caller more
+urgent than the declared ceiling, a recursive lock, and a fifth waiter; it
+returns the decision as a value. `unlock()` reports the restored priority and
+hands ownership to the most urgent waiter.
+
+```cpp
+@@EXCERPT:code/include/rtos/ch08_rta_profiler.hpp:496:555@@
+```
+
+The test excerpt follows one ownership handoff: `low` acquires at the ceiling,
+`high` blocks, an illegal more-urgent caller and a recursive lock are rejected,
+and the release reports both the restored priority and the next owner.
+
+```cpp
+@@EXCERPT:code/tests/test_ch08.cpp:288:343@@
 ```
 
 The verification command is:
@@ -590,16 +601,16 @@ build used for this book (GCC 13.3, 64-bit pointers); the three state objects
 themselves total 292 B. The state sizes above are fixed by the ARM ABI; the
 Cortex-M text size must be read from `arm-none-eabi-size` on the target build.
 
-| Operation | Time | Bound |
+| Operation | Worst case | Bound |
 |:--|:--|:--|
-| `add_task` | \(O(1)\) | four validations and one copy |
-| `assign_rate_monotonic` | \(O(N^2)\) | insertion sort over at most 64 tasks |
-| `analyse` | \(O(N^2 I)\) | \(N\) tasks, \(I \le 256\) evaluations, \(N\) higher tasks |
-| `assign_audsley` | \(O(N^3 I)\) | \(N\) levels, \(N\) candidates, one recurrence each |
-| `WcetProfiler::add_sample` | \(O(1)\) | one slot and two comparisons |
-| `PriorityCeilingMutex::lock` | \(O(W)\) | \(W = 4\) waiters, a compile-time bound |
+| `add_task` | four validations and one copy | \(N \le 64\) |
+| `assign_rate_monotonic` | 2,016 comparisons | insertion sort over 64 tasks |
+| `analyse` | \(N^2 I\) recurrence evaluations | \(I \le 256\) evaluations |
+| `assign_audsley` | \(N^3 I\) recurrence evaluations | \(N\) levels, \(N\) candidates |
+| `WcetProfiler::add_sample` | one slot and two comparisons | fixed |
+| `PriorityCeilingMutex::lock` | at most four waiter entries | \(W = 4\) |
 
-The analysis is boot-time work, so the cubic Audsley cost at \(N = 64\) is
+The analysis is boot-time work, so the Audsley pass at \(N = 64\) is
 67 million bounded operations, not a control-loop budget. The control loop uses
 the mutex, whose scan is bounded by four.
 

@@ -63,6 +63,41 @@ VOLUMES = [
                  "serialization, SAE J1939, CANopen, and ISO-TP secure boot. "
                  "The volume carries the real-time kernel onto the bus.",
     },
+    {
+        "index": 4,
+        "slug": "board-level-serial",
+        "title": "Board-Level Serial Protocols",
+        "blurb": "Asynchronous UART/RS-485 framing, Modbus RTU and TCP, SPI and "
+                 "QSPI with DMA, I2C/SMBus/I3C, and 1-Wire/LIN/SENT. The volume "
+                 "turns the chip's serial peripherals into deterministic "
+                 "point-to-point links with proven timing budgets.",
+    },
+    {
+        "index": 5,
+        "slug": "industrial-fieldbuses",
+        "title": "Industrial Fieldbuses",
+        "blurb": "PROFIBUS DP/PA, DeviceNet and CIP, HART and the 4-20 mA "
+                 "loop, BACnet MS/TP, LonWorks, and ISO 11783 ISOBUS. The "
+                 "volume compares the legacy and heavy-industry fieldbuses "
+                 "that still run the plant.",
+    },
+    {
+        "index": 6,
+        "slug": "industrial-ethernet",
+        "title": "Deterministic Industrial Ethernet",
+        "blurb": "Ethernet MAC/PHY and PTP, EtherCAT, PROFINET RT/IRT, "
+                 "EtherNet/IP CIP Sync, and TSN with OPC UA PubSub. The volume "
+                 "builds a deterministic Layer 2 and Layer 3 real-time path.",
+    },
+    {
+        "index": 7,
+        "slug": "automotive-safety-wireless",
+        "title": "Automotive, Safety & Wireless",
+        "blurb": "FlexRay and automotive Ethernet, black-channel functional "
+                 "safety, BLE and LoRaWAN, and the multi-protocol gateway. The "
+                 "volume closes the series with x-by-wire determinism and the "
+                 "industrial wireless trade-off.",
+    },
 ]
 
 # ---------------------------------------------------------------------------
@@ -530,6 +565,538 @@ CATALOGUE = [
 
 
 # ---------------------------------------------------------------------------
+# Volumes IV–VII catalogue (Chapters 18–37).
+# ---------------------------------------------------------------------------
+CATALOGUE += [
+    {
+        "n": 18, "volume": 4, "file": "ch18-uart-rs485-framing.md",
+        "title": "UART, RS-485 Framing",
+        "hook": "A UART frame is a start bit, eight data bits, and a stop bit; when "
+                "the baud-rate prescaler is wrong the receiver samples at the wrong "
+                "instant and the frame becomes a different byte.",
+        "invariant": "A baud rate is valid only when the prescaler and the "
+                     "oversampling ratio place every sample point inside the same "
+                     "bit over the full frame, including the clock drift of the "
+                     "sender and the receiver.",
+        "time": "O(1) baud-rate solve", "space": "O(1) configuration",
+        "cues": ["baud rate", "oversampling", "RS-485 turnaround", "clock drift"],
+        "labs": ["Derive the baud-rate prescaler for a 16x oversampled UART",
+                 "Add RS-485 DE/RE turnaround timing",
+                 "Stress the framing machine with a drifting clock"],
+        "problem": "A Modbus RTU link runs at 115.2 kbit/s on an internal RC "
+                   "oscillator rated plus or minus 2 percent; the third byte of a "
+                   "response is occasionally read as a different value when the "
+                   "cabinet is warm.",
+        "solution": "Compute the oversampling prescaler and the sample point as a "
+                    "function of the clock, then reject a baud rate whose "
+                    "accumulated drift crosses the last sample point.",
+        "pitfall": "Computing the prescaler with integer division and forgetting "
+                   "that the remainder is a sample-point error that accumulates "
+                   "over ten bits.",
+        "exercises": ["Derive the 16x oversampling prescaler for 115.2 kbit/s.",
+                      "Compute the worst-case sample-point drift over one frame.",
+                      "Write the framing state machine as an enum class."],
+    },
+    {
+        "n": 19, "volume": 4, "file": "ch19-modbus-rtu-ascii-tcp.md",
+        "title": "Modbus RTU, ASCII, TCP",
+        "hook": "Modbus RTU delimits frames by silence: 3.5 characters end a frame "
+                "and 1.5 characters separate characters. The timer that measures "
+                "the interval is the protocol.",
+        "invariant": "A Modbus RTU frame is valid only when the silent-interval "
+                     "timer and the CRC-16/IBM check both agree on the frame "
+                     "boundary and the payload.",
+        "time": "O(1) timer state", "space": "O(1) frame buffer",
+        "cues": ["silent interval", "CRC-16", "function code", "MBAP header"],
+        "labs": ["Implement the RTU silent-interval timer",
+                 "Compute CRC-16/IBM by table and by bit",
+                 "Frame an MBAP request for Modbus TCP"],
+        "problem": "A gateway forwards a Modbus response before the 3.5-character "
+                   "silent interval has elapsed, so the master concatenates two "
+                   "frames and the CRC fails.",
+        "solution": "Measure the silent interval from the last byte with a state "
+                    "machine and hand the frame to CRC only after the interval "
+                    "expires.",
+        "pitfall": "Using the 1.5-character inter-character interval as the "
+                   "3.5-character frame boundary, or resetting the timer on every "
+                   "byte.",
+        "exercises": ["Derive the 3.5-character interval at 9600 bit/s.",
+                      "Compare the CRC-16 table and bitwise algorithms.",
+                      "Encode an MBAP header and its length field."],
+    },
+    {
+        "n": 20, "volume": 4, "file": "ch20-spi-qspi-dma.md",
+        "title": "SPI, QSPI, DMA",
+        "hook": "SPI has no address and no acknowledgement: the master selects a "
+                "slave, clocks a bit, and the slave's setup/hold window decides "
+                "whether the bit is the one the master sent.",
+        "invariant": "An SPI transfer is valid only when the round-trip setup and "
+                     "hold margins are positive at every slave for the chosen "
+                     "CPOL/CPHA mode and clock.",
+        "time": "O(1) clock phase", "space": "O(N) descriptor ring",
+        "cues": ["CPOL", "CPHA", "setup/hold", "DMA ring", "QSPI"],
+        "labs": ["Derive the setup/hold margins for a 16 MHz SPI clock",
+                 "Trace a full-duplex DMA transfer across a descriptor ring",
+                 "Map a QSPI flash into the memory-mapped XIP window"],
+        "problem": "A QSPI flash works on the bench at 80 MHz but returns "
+                   "corrupted IDs on the production board because the PCB trace "
+                   "adds 3 ns and the hold margin was 1 ns.",
+        "solution": "Derive setup and hold from the clock period, the slave "
+                    "requirements, the trace delay, and the master output delay, "
+                    "then derate until both margins are positive.",
+        "pitfall": "Selecting CPHA after the first byte has been clocked, which "
+                   "puts the sample point on the wrong edge.",
+        "exercises": ["Derive setup and hold at 80 MHz with a 3 ns trace.",
+                      "Size a DMA descriptor ring for a 64 KiB transfer.",
+                      "Compute the QSPI XIP latency."],
+    },
+    {
+        "n": 21, "volume": 4, "file": "ch21-i2c-smbus-i3c.md",
+        "title": "I2C, SMBus, I3C",
+        "hook": "I2C is an open-drain bus: the high level is an RC rise, and the "
+                "clock can be stretched by a slave that is not ready.",
+        "invariant": "An I2C bus is valid only when the pull-up resistor is inside "
+                     "the Rmin/Rmax window for the bus capacitance, and every "
+                     "master observes the same arbitration and timeout rules.",
+        "time": "O(1) pull-up solve", "space": "O(1) bus state",
+        "cues": ["open drain", "pull-up", "clock stretching", "arbitration",
+                 "SMBus timeout"],
+        "labs": ["Compute Rmin and Rmax for a 400 pF bus at 400 kHz",
+                 "Trace a multi-master arbitration loss",
+                 "Add an SMBus timeout and a PEC byte"],
+        "problem": "A 400 kHz I2C bus works with one sensor and fails when a "
+                   "second sensor adds 80 pF, because the rise time exceeds the "
+                   "standard and a repeated start is interpreted as a stop.",
+        "solution": "Compute the pull-up from the bus capacitance and the rise "
+                    "time, choose the nearest E-series value inside the window, "
+                    "and add a timeout state.",
+        "pitfall": "Sizing the pull-up for DC current only and ignoring the "
+                   "open-drain rise time.",
+        "exercises": ["Compute Rmin and Rmax for 400 pF at 400 kHz.",
+                      "Trace clock stretching and arbitration.",
+                      "Add the SMBus PEC byte."],
+    },
+    {
+        "n": 22, "volume": 4, "file": "ch22-onewire-lin-sent.md",
+        "title": "1-Wire, LIN, SENT",
+        "hook": "1-Wire and LIN share a single wire for power and data; the "
+                "slave's time slot is defined by a falling edge and the master's "
+                "sampling instant.",
+        "invariant": "A 1-Wire or LIN time slot is valid only when the slave's "
+                     "response window and the master's sample point are both "
+                     "inside the same slot after the wire RC delay and the node "
+                     "clock drift.",
+        "time": "O(N) ROM search", "space": "O(1) time slot",
+        "cues": ["time slot", "ROM search", "LIN sync break", "enhanced "
+                 "checksum", "SENT nibble"],
+        "labs": ["Implement the 1-Wire binary-tree ROM search",
+                 "Frame a LIN 2.2A schedule table",
+                 "Decode a SENT nibble from tick time"],
+        "problem": "A LIN schedule runs at 19.2 kbit/s and the tenth frame is "
+                   "occasionally missed because the master's sync break is "
+                   "shorter than 13 bits after the transceiver delay.",
+        "solution": "Derive the sync break and slot timing from the clock, "
+                    "enforce a 13-bit break, and verify the enhanced checksum "
+                    "over the protected identifier and data.",
+        "pitfall": "Counting the break in bit times without adding the "
+                   "transceiver propagation delay.",
+        "exercises": ["Run the 1-Wire ROM search on three devices.",
+                      "Compute a LIN PID and enhanced checksum.",
+                      "Decode a SENT nibble from 12 tick times."],
+    },
+    {
+        "n": 23, "volume": 5, "file": "ch23-profibus-dp-pa.md",
+        "title": "PROFIBUS DP, PA",
+        "hook": "PROFIBUS DP is a token-passing ring over RS-485; the token "
+                "rotation time is the contract that tells a master when it will "
+                "next own the bus.",
+        "invariant": "A PROFIBUS token ring is valid only when the measured token "
+                     "rotation time does not exceed the configured target and "
+                     "every station's slot time fits the telegram.",
+        "time": "O(1) token state", "space": "O(1) slot budget",
+        "cues": ["token ring", "slot time", "TTR", "FDL frame", "MBP safety"],
+        "labs": ["Derive SLOT, SDR, and TR from the baud rate",
+                 "Trace a token rotation across 32 stations",
+                 "Build an MBP intrinsically safe segment"],
+        "problem": "A DP segment runs at 1.5 Mbit/s with 32 stations and the "
+                   "token rotation exceeds TTR, so the watchdog trips and the PLC "
+                   "drops to fail-safe.",
+        "solution": "Derive the slot time, station delay, and token rotation from "
+                    "the baud rate, station count, and telegram length, then "
+                    "reject a configuration whose worst case exceeds TTR.",
+        "pitfall": "Setting TTR to the sum of telegram times without the idle "
+                   "and token frames.",
+        "exercises": ["Derive TTR for 32 stations at 1.5 Mbit/s.",
+                      "Encode an FDL frame header.",
+                      "Compute the MBP intrinsic-safety power budget."],
+    },
+    {
+        "n": 24, "volume": 5, "file": "ch24-devicenet-can-cip.md",
+        "title": "DeviceNet, CAN, CIP",
+        "hook": "DeviceNet carries CIP objects over CAN 2.0B; the 11-bit Group "
+                "1/2/3 identifier allocation decides which nodes can coexist.",
+        "invariant": "A DeviceNet network is valid only when every MAC ID is "
+                     "unique and every explicit or I/O connection has a "
+                     "producer/consumer pair with a matching expected packet "
+                     "rate.",
+        "time": "O(1) object access", "space": "O(1) per object",
+        "cues": ["CIP object", "MAC ID", "Group 1/2/3", "explicit messaging",
+                 "I/O poll"],
+        "labs": ["Run the duplicate MAC ID check",
+                 "Build a CIP class/instance/attribute dictionary",
+                 "Choose explicit, polled, COS, or cyclic I/O"],
+        "problem": "Two DeviceNet scanners claim the same MAC ID after a "
+                   "replacement, and the second scanner's I/O connection "
+                   "silently never opens.",
+        "solution": "Run a duplicate MAC ID check in the explicit message, model "
+                    "the device as a CIP object dictionary, and drive a "
+                    "connection state machine.",
+        "pitfall": "Allocating Group 2 only and ignoring the Group 1 explicit "
+                   "messaging budget.",
+        "exercises": ["Run a duplicate MAC ID check.",
+                      "Fragment a CIP message over CAN.",
+                      "Compare polled and change-of-state I/O."],
+    },
+    {
+        "n": 25, "volume": 5, "file": "ch25-hart-field-comm.md",
+        "title": "HART, FieldComm",
+        "hook": "HART superimposes a 1200/2200 Hz FSK signal on the 4-20 mA "
+                "loop; the digital signal shares the wire with the analog "
+                "measurement.",
+        "invariant": "A HART frame is valid only when the phase-continuous FSK "
+                     "demodulator recovers both frequencies inside the bit "
+                     "window and the loop current stays inside the analog range.",
+        "time": "O(1) demodulate", "space": "O(1) sample",
+        "cues": ["Bell 202", "FSK", "4-20 mA", "burst mode", "Goertzel"],
+        "labs": ["Derive the Bell 202 mark and space frequencies",
+                 "Implement a Goertzel demodulator",
+                 "Trace a HART burst-mode transaction"],
+        "problem": "A HART transmitter works at 25 C but the demodulator loses "
+                   "bit sync at minus 20 C because the ceramic resonator drifts "
+                   "and the band-pass filter shifts.",
+        "solution": "Use a Goertzel or correlator demodulator at both "
+                    "frequencies with a phase-continuous mark/space and a "
+                    "drift-tolerant bit clock.",
+        "pitfall": "Treating HART as a pure analog signal and forgetting the "
+                   "1 mA digital swing.",
+        "exercises": ["Derive the Bell 202 bit period.",
+                      "Compute the Goertzel bin for 1200 Hz.",
+                      "Trace the burst-mode state machine."],
+    },
+    {
+        "n": 26, "volume": 5, "file": "ch26-bacnet-mstp-lonworks.md",
+        "title": "BACnet MS/TP, LonWorks",
+        "hook": "BACnet MS/TP is a master-slave token bus over RS-485; the "
+                "token, not the collision, decides who transmits.",
+        "invariant": "A BACnet MS/TP segment is valid only when exactly one "
+                     "master holds the token, the header and data CRCs pass, and "
+                     "the APDU tag encoding is unambiguous.",
+        "time": "O(1) token state", "space": "O(1) APDU",
+        "cues": ["token pass", "CRC-8", "CRC-16", "APDU tag", "LonTalk CSMA"],
+        "labs": ["Implement the MS/TP token state machine",
+                 "Compute the header CRC-8 and data CRC-16",
+                 "Encode an APDU tag context"],
+        "problem": "A BACnet MS/TP segment with two masters configured at the "
+                   "same MAC address loses the token and all points freeze.",
+        "solution": "Run a token-passing state machine with Npoll and Nretry, "
+                    "check the header CRC-8 and data CRC-16, and encode APDU "
+                    "tags with an explicit context.",
+        "pitfall": "Computing the header CRC over the wrong octet count.",
+        "exercises": ["Trace the MS/TP token state machine.",
+                      "Compute the header and data CRCs.",
+                      "Compare BACnet MS/TP and LonTalk CSMA."],
+    },
+    {
+        "n": 27, "volume": 5, "file": "ch27-iso11783-isobus.md",
+        "title": "ISO 11783, ISOBUS",
+        "hook": "ISO 11783 extends J1939 to agricultural implements: the "
+                "Virtual Terminal and Task Controller are object pools that a "
+                "tractor uploads to an implement.",
+        "invariant": "An ISOBUS network is valid only when the VT object-pool "
+                     "upload completes with stable object IDs and the TC "
+                     "process data is assigned to a documented DDOP.",
+        "time": "O(1) VT state", "space": "O(1) object pool",
+        "cues": ["Virtual Terminal", "object pool", "Task Controller", "DDOP",
+                 "ETP"],
+        "labs": ["Run a VT object-pool upload",
+                 "Build a Task Controller DDOP",
+                 "Trace an Extended Transport Protocol transfer"],
+        "problem": "An implement VT object pool uploads on one tractor and "
+                   "fails on another because the working-set object IDs are not "
+                   "stable across power cycles.",
+        "solution": "Keep object IDs stable, run an upload state machine with "
+                    "version negotiation, and assign TC process data through an "
+                    "explicit DDOP.",
+        "pitfall": "Assuming the VT supports every object type in the standard.",
+        "exercises": ["Trace the VT upload state machine.",
+                      "Build a DDOP data-element assignment.",
+                      "Size an ETP transfer for a 100 KiB pool."],
+    },
+    {
+        "n": 28, "volume": 6, "file": "ch28-ethernet-mac-phy-ptp.md",
+        "title": "Ethernet MAC, PHY, PTP",
+        "hook": "Ethernet MAC/PHY is a clocked pipeline: the MII transfers a "
+                "nibble per clock and the PHY PTP clock timestamps the frame at "
+                "the wire.",
+        "invariant": "A deterministic Ethernet frame is valid only when the DMA "
+                     "descriptor ring has a free slot, the setup/hold margins "
+                     "are positive at the PHY, and the PTP servo keeps the path "
+                     "delay inside the budget.",
+        "time": "O(1) ring op", "space": "O(N) descriptors",
+        "cues": ["MII", "RMII", "descriptor ring", "PTP", "PI servo"],
+        "labs": ["Size a zero-copy DMA descriptor ring",
+                 "Derive the PTP path delay",
+                 "Tune the PI clock servo"],
+        "problem": "A PROFINET device misses its cycle because a zero-copy TX "
+                   "descriptor ring overruns when the stack bursts three frames.",
+        "solution": "Use a fixed-capacity descriptor ring with ownership bits, "
+                    "PTP hardware timestamping, and a PI servo with a bounded "
+                    "correction.",
+        "pitfall": "Sharing one descriptor ring between TX and RX and losing the "
+                   "ownership bit.",
+        "exercises": ["Size the descriptor ring for a 1 ms cycle.",
+                      "Derive the PTP path delay from four timestamps.",
+                      "Choose the PI gains for a 1 s sync interval."],
+    },
+    {
+        "n": 29, "volume": 6, "file": "ch29-ethercat-internals.md",
+        "title": "EtherCAT, Internals",
+        "hook": "EtherCAT processes frames on the fly: each slave reads and "
+                "writes its slice of the datagram as the frame passes, without "
+                "store-and-forward.",
+        "invariant": "An EtherCAT datagram is valid only when the FMMU "
+                     "logical-to-physical mapping agrees with the sync manager "
+                     "and the working counter matches the expected number of "
+                     "slaves.",
+        "time": "O(1) FMMU", "space": "O(1) datagram",
+        "cues": ["on-the-fly", "FMMU", "sync manager", "working counter",
+                 "distributed clock"],
+        "labs": ["Configure an FMMU entry",
+                 "Implement the working-counter check",
+                 "Compensate a distributed clock drift"],
+        "problem": "An EtherCAT slave maps a PDO to the wrong FMMU entry after "
+                   "a firmware update, and the master's working counter still "
+                   "matches because the slave echoes the frame.",
+        "solution": "Configure FMMU entries with explicit logical start and "
+                    "length and a sync-manager direction, and validate the "
+                    "working counter per datagram.",
+        "pitfall": "Trusting the working counter without checking the FMMU "
+                   "direction.",
+        "exercises": ["Map a PDO through an FMMU entry.",
+                      "Compute the distributed-clock drift.",
+                      "Read a CoE object over EtherCAT."],
+    },
+    {
+        "n": 30, "volume": 6, "file": "ch30-profinet-rt-irt.md",
+        "title": "PROFINET RT, IRT",
+        "hook": "PROFINET IO RT and IRT share Ethernet but not the same "
+                "schedule: RT uses a VLAN priority and IRT reserves "
+                "isochronous bandwidth.",
+        "invariant": "A PROFINET frame is valid only when the dynamic frame "
+                     "packing fits the cycle, the DCP discovery completed, and "
+                     "the MRP redundancy path is inside the 200 ms failover "
+                     "budget.",
+        "time": "O(1) frame schedule", "space": "O(1) DCP record",
+        "cues": ["RT", "IRT", "frame packing", "DCP", "MRP"],
+        "labs": ["Derive the dynamic frame packing for a cycle",
+                 "Run a DCP discovery sequence",
+                 "Measure the MRP failover budget"],
+        "problem": "A PROFINET IRT line drops to RT after a redundancy switch "
+                   "because the MRP failover exceeds the IRT cycle.",
+        "solution": "Compute the frame packing per cycle, validate the MRP "
+                    "failover budget, and keep the IRT schedule in the device.",
+        "pitfall": "Commissioning DCP with a device name that contains the "
+                   "wrong port.",
+        "exercises": ["Pack three frames into a 1 ms cycle.",
+                      "Run the DCP state machine.",
+                      "Compute the MRP failover time."],
+    },
+    {
+        "n": 31, "volume": 6, "file": "ch31-ethernet-ip-cip-sync.md",
+        "title": "EtherNet/IP, CIP Sync",
+        "hook": "EtherNet/IP encapsulates CIP over TCP and UDP; class 0/1 "
+                "implicit I/O is cyclic and class 3 explicit messaging is not.",
+        "invariant": "An EtherNet/IP connection is valid only when the "
+                     "encapsulation header length and session handle match the "
+                     "CIP connection and the RPI jitter is inside the "
+                     "consumer's tolerance.",
+        "time": "O(1) header", "space": "O(1) session",
+        "cues": ["encapsulation header", "class 1", "RPI", "CIP Sync",
+                 "explicit message"],
+        "labs": ["Encode the encapsulation header",
+                 "Derive the RPI from the jitter budget",
+                 "Synchronize a CIP Sync node"],
+        "problem": "An implicit I/O connection runs at a 10 ms RPI but the "
+                   "consumer jitter reaches 14 ms because TCP explicit traffic "
+                   "shares the same stack.",
+        "solution": "Separate the implicit UDP path from the explicit TCP path, "
+                    "derive the RPI from the jitter budget, and use the CIP "
+                    "Sync IEEE 1588 profile.",
+        "pitfall": "Sending class 1 I/O over TCP.",
+        "exercises": ["Encode an encapsulation header.",
+                      "Derive an RPI from a jitter budget.",
+                      "Trace a CIP Sync sync/delay request."],
+    },
+    {
+        "n": 32, "volume": 6, "file": "ch32-tsn-opcua-pubsub.md",
+        "title": "TSN, OPC UA PubSub",
+        "hook": "IEEE 802.1AS gPTP distributes time; the Time-Aware Shaper "
+                "gates transmission into windows, and OPC UA PubSub carries "
+                "the payload.",
+        "invariant": "A TSN stream is valid only when the shaper gate list and "
+                     "the guard bands leave a positive transmission window for "
+                     "every frame at every bridge.",
+        "time": "O(1) shaper gate", "space": "O(1) frame",
+        "cues": ["gPTP", "Time-Aware Shaper", "guard band", "preemption",
+                 "UADP"],
+        "labs": ["Build a gate control list",
+                 "Derive the guard band from the frame size",
+                 "Encode an OPC UA PubSub UADP message"],
+        "problem": "A TSN talker misses its gate window because the guard band "
+                   "was computed without the maximum frame size, and the frame "
+                   "is preempted after the gate closes.",
+        "solution": "Compute gate control lists with guard bands from the frame "
+                    "size and link rate, use 802.1Qbu preemption, and encode OPC "
+                    "UA PubSub over UADP.",
+        "pitfall": "Using a single gate for all priorities.",
+        "exercises": ["Build a gate list for three priorities.",
+                      "Derive the guard band at 1 Gbit/s.",
+                      "Encode a UADP network message."],
+    },
+    {
+        "n": 33, "volume": 7, "file": "ch33-flexray-tdma-bus.md",
+        "title": "FlexRay, TDMA Bus",
+        "hook": "FlexRay is a dual-channel TDMA bus: every node owns a static "
+                "slot and the cycle repeats with a known macrotick.",
+        "invariant": "A FlexRay cycle is valid only when every static slot fits "
+                     "its frame, the macrotick sync keeps the nodes inside the "
+                     "fault-tolerant midpoint, and the dynamic minislots do not "
+                     "overrun.",
+        "time": "O(1) TDMA slot", "space": "O(1) macro tick",
+        "cues": ["TDMA", "macrotick", "microtick", "startup", "POC"],
+        "labs": ["Derive the macrotick from the cluster clock",
+                 "Trace the startup and wakeup state machines",
+                 "Walk the POC state machine"],
+        "problem": "A FlexRay cluster loses synchronization at startup because "
+                   "one node's crystal is outside the plus or minus 1500 ppm "
+                   "window and the startup pattern never completes.",
+        "solution": "Derive macrotick and microtick, run the startup and wakeup "
+                    "state machines, and enforce the POC state transitions.",
+        "pitfall": "Configuring the static slot length in microticks instead of "
+                   "macroticks.",
+        "exercises": ["Derive the macrotick for a 10 Mbit/s cluster.",
+                      "Trace the FlexRay startup pattern.",
+                      "Walk the POC state machine."],
+    },
+    {
+        "n": 34, "volume": 7, "file": "ch34-automotive-ethernet-someip.md",
+        "title": "Automotive Ethernet, SOME/IP",
+        "hook": "Automotive Ethernet uses a single twisted pair with PAM3 and "
+                "echo cancellation; SOME/IP carries service discovery and RPC "
+                "over it.",
+        "invariant": "An automotive Ethernet link is valid only when the PAM3 "
+                     "echo canceller converges, the SOME/IP header length "
+                     "matches the payload, and DoIP diagnostic routing is inside "
+                     "the ISO 13400 budget.",
+        "time": "O(1) serialization", "space": "O(1) header",
+        "cues": ["100BASE-T1", "PAM3", "echo cancellation", "SOME/IP", "DoIP"],
+        "labs": ["Derive the PAM3 symbol rate",
+                 "Serialize a SOME/IP RPC header",
+                 "Route a DoIP diagnostic request"],
+        "problem": "A 100BASE-T1 camera link drops frames when the harness "
+                   "length changes because the echo canceller was trained on "
+                   "the bench cable.",
+        "solution": "Retrain the PAM3 echo canceller, serialize SOME/IP with "
+                    "service discovery, and activate DoIP routing explicitly.",
+        "pitfall": "Assuming 1000BASE-T1 and 100BASE-T1 share the same PHY "
+                   "training.",
+        "exercises": ["Derive the PAM3 symbol rate.",
+                      "Serialize a SOME/IP header.",
+                      "Trace a DoIP routing activation."],
+    },
+    {
+        "n": 35, "volume": 7, "file": "ch35-black-channel-safety.md",
+        "title": "Black-Channel Safety",
+        "hook": "The black channel is the space between two safety endpoints: "
+                "the channel may corrupt, repeat, reorder, or delay, and the "
+                "safety code must detect it.",
+        "invariant": "A black-channel claim is valid only when the CRC, the "
+                     "sequence number, and the watchdog timer together keep the "
+                     "residual error probability below the SIL target.",
+        "time": "O(1) CRC", "space": "O(1) frame",
+        "cues": ["black channel", "SIL 3", "CRC", "sequence number",
+                 "watchdog"],
+        "labs": ["Derive the residual error probability",
+                 "Implement the SIL 3 CRC and sequence number",
+                 "Trace the watchdog timer"],
+        "problem": "A PROFIsafe device passes SIL 3 validation on the bench but "
+                   "a repeated frame after a network loop is accepted because "
+                   "the sequence number wraps without a restart.",
+        "solution": "Run a SIL 3 CRC over the whole frame, validate the sequence "
+                    "number delta, arm a watchdog timer, and detect masquerade.",
+        "pitfall": "Validating only the payload and not the sequence number.",
+        "exercises": ["Derive the residual error probability.",
+                      "Compute a SIL 3 CRC.",
+                      "Size the watchdog timer."],
+    },
+    {
+        "n": 36, "volume": 7, "file": "ch36-industrial-wireless-ble-lora.md",
+        "title": "Industrial Wireless, BLE, LoRa",
+        "hook": "BLE and LoRa are wireless, but determinism comes from the "
+                "connection interval and the time-on-air budget, not from the "
+                "radio.",
+        "invariant": "A wireless link is valid only when the connection interval "
+                     "or the LoRa time-on-air plus the retransmission budget "
+                     "fits the application deadline.",
+        "time": "O(1) interval", "space": "O(1) air time",
+        "cues": ["connection interval", "spreading factor", "time-on-air",
+                 "link budget", "duty cycle"],
+        "labs": ["Derive a BLE connection interval from the deadline",
+                 "Compute LoRa time-on-air from SF and bandwidth",
+                 "Close a link budget"],
+        "problem": "A BLE sensor misses its 100 ms deadline because the "
+                   "connection interval is 45 ms but three retransmissions push "
+                   "the worst case past the deadline.",
+        "solution": "Derive the connection interval from the deadline and the "
+                    "retransmission count; for LoRa compute time-on-air from SF, "
+                    "bandwidth, and preamble.",
+        "pitfall": "Sizing the connection interval from the average instead of "
+                   "the worst case.",
+        "exercises": ["Derive a BLE connection interval.",
+                      "Compute LoRa time-on-air for SF9.",
+                      "Close a 10 km link budget."],
+    },
+    {
+        "n": 37, "volume": 7, "file": "ch37-protocol-gateways-digital-twin.md",
+        "title": "Protocol Gateways, Digital Twin",
+        "hook": "A gateway between CAN FD, EtherCAT, Modbus TCP, and OPC UA is a "
+                "set of rings and a routing matrix, not a stack of protocol "
+                "conversions.",
+        "invariant": "A multi-protocol gateway is valid only when every ingress "
+                     "frame finds a zero-copy route to an egress ring and the "
+                     "end-to-end latency budget is positive at the worst case.",
+        "time": "O(1) route", "space": "O(1) ring",
+        "cues": ["gateway matrix", "zero-copy", "ring", "latency budget",
+                 "digital twin"],
+        "labs": ["Build the gateway routing matrix",
+                 "Derive the end-to-end latency budget",
+                 "Size the ingress and egress rings"],
+        "problem": "A gateway between CAN FD and OPC UA drops frames at the "
+                   "peak because the routing matrix copies each frame twice and "
+                   "the egress ring is one slot deep.",
+        "solution": "Route descriptor handles zero-copy, give every ring a "
+                    "compile-time capacity, and prove the worst-case latency "
+                    "budget per route.",
+        "pitfall": "Measuring average latency and ignoring worst-case "
+                   "queueing.",
+        "exercises": ["Build a three-protocol routing matrix.",
+                      "Derive the worst-case latency budget.",
+                      "Size the rings for a 1 ms cycle."],
+    },
+]
+
+
+# ---------------------------------------------------------------------------
 # Rendering
 # ---------------------------------------------------------------------------
 def roman(n: int) -> str:
@@ -558,7 +1125,7 @@ def chapter_md(ch: dict) -> str:
     template = """## %(title)s
 
 ::: {.chaptermeta}
-Chapter %(n)d of 17 · Volume %(roman)s · Time %(time)s · Space %(space)s
+Chapter %(n)d of 37 · Volume %(roman)s · Time %(time)s · Space %(space)s
 :::
 
 ::: {.draftnote}
@@ -809,6 +1376,25 @@ compare the result. If the two differ, the invariant was too weak.
 """ % {"rows": rows}
 
 
+def appendix_d_md() -> str:
+    return """## Appendix D — Protocol Comparison Matrix
+
+::: {.draftnote}
+Scaffold: the comparison matrix stub is in place. The 20 protocol rows, the
+determinism classes, and the topology and safety columns are still to be
+written.
+:::
+
+A single table that compares every protocol in Volumes III–VII on bit rate,
+maximum payload, determinism class, topology, physical medium, clock-sync
+precision, safety-certification support, and MCU peripheral requirements.
+
+| Protocol | Volume | Bit rate | Max payload | Determinism | Topology | Medium |
+|:--|:--|:--|:--|:--|:--|:--|
+| (to be filled) | | | | | | |
+"""
+
+
 def chapter_index_md() -> str:
     rows = "\n".join(
         f"| {ch['n']} | {roman(ch['volume'])} | {ch['title']} | "
@@ -855,6 +1441,7 @@ def contents_md() -> str:
         "appendices/app-a-cortex-m-registers.md",
         "appendices/app-b-stm32-fdcan-map.md",
         "appendices/app-c-solutions-manual.md",
+        "appendices/app-d-protocol-comparison-matrix.md",
         "",
     ]
     return "\n".join(lines)
@@ -875,6 +1462,7 @@ def plan() -> list[tuple[Path, str]]:
         (ROOT / "appendices" / "app-a-cortex-m-registers.md", appendix_a_md()),
         (ROOT / "appendices" / "app-b-stm32-fdcan-map.md", appendix_b_md()),
         (ROOT / "appendices" / "app-c-solutions-manual.md", appendix_c_md()),
+        (ROOT / "appendices" / "app-d-protocol-comparison-matrix.md", appendix_d_md()),
         (ROOT / "book" / "frontmatter" / "13-chapter-index.md", chapter_index_md()),
         (ROOT / "book" / "contents.txt", contents_md()),
     ]
@@ -890,14 +1478,14 @@ def is_written(path: Path) -> bool:
 
 def check() -> list[str]:
     problems: list[str] = []
-    if len(CATALOGUE) != 17:
-        problems.append(f"catalogue has {len(CATALOGUE)} chapters, expected 17")
+    if len(CATALOGUE) != 37:
+        problems.append(f"catalogue has {len(CATALOGUE)} chapters, expected 37")
     numbers = [ch["n"] for ch in CATALOGUE]
-    if numbers != list(range(1, 18)):
-        problems.append("chapter numbers must be exactly 1..17 in order")
+    if numbers != list(range(1, 38)):
+        problems.append("chapter numbers must be exactly 1..37 in order")
     for vol in VOLUMES:
         count = sum(1 for ch in CATALOGUE if ch["volume"] == vol["index"])
-        expected = {1: 6, 2: 4, 3: 7}[vol["index"]]
+        expected = {1: 6, 2: 4, 3: 7, 4: 5, 5: 5, 6: 5, 7: 5}[vol["index"]]
         if count != expected:
             problems.append(f"volume {vol['index']} has {count} chapters, expected {expected}")
     for ch in CATALOGUE:

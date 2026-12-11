@@ -1,7 +1,7 @@
 ## CAN Physical Bit Timing
 
 ::: {.chaptermeta}
-Chapter 11 of 17 · Volume III · Time O(1) register write · Space O(1) configuration
+Chapter 11 of 37 · Volume III · test_ch11
 :::
 
 At 06:12 on a February morning, Line 4 stopped for the third time that week.
@@ -630,26 +630,31 @@ is the only function with control flow: a double loop over at most 18 quantum
 counts and no more than 23 splits per count, with three rejection gates. It has
 no static storage, no allocation, no exception, and no virtual call.
 
+The propagation budget is a conservative allocation of the whole pre-sample
+window: cable delay is doubled because the wave travels out and back, and the
+sum is rounded up to whole quanta.
+
+```cpp
+@@EXCERPT:code/include/can/ch11_bit_timing_calc.hpp:147:184@@
+```
+
 The search order is deterministic: closest sample point to `target`, then the
 larger SJW, then the larger quantum count. Error precedence is also deliberate:
 invalid input, no exact rate, unreachable sample point, oscillator, propagation.
 That order tells the engineer which constraint to change first instead of
 returning a single `no_solution` that hides the reason.
 
-The host test is the executable form of the invariant. It proves that
-`BitTiming::valid()` accepts Line 4's original tuple while `tolerance_ppm_of()`
-returns 2,941 ppm, and that the calculator rejects ±1.5 percent with
-`oscillator_tolerance_unreachable`. It pins the corrected 160 MHz `NBTP`, the
-2 Mbit/s data fields and 25 ns quantum, the exact 1.25 percent boundary, the
-150 m `propagation_unreachable`, and the no-window `sample_point_unreachable`.
-Each check fails if its gate is removed.
-
 ```cpp
-@@INCLUDE:code/include/can/ch11_bit_timing_calc.hpp@@
+@@EXCERPT:code/include/can/ch11_bit_timing_calc.hpp:193:290@@
 ```
 
+The host test is the executable form of the invariant. The excerpt pins the
+exact 1.25 percent tolerance boundary, the 150 m propagation rejection, and the
+126 m/127 m topology edge; it also proves that the original Line 4 tuple is
+register-valid while the calculator rejects it at 2,941 ppm.
+
 ```cpp
-@@INCLUDE:code/tests/test_ch11.cpp@@
+@@EXCERPT:code/tests/test_ch11.cpp:98:156@@
 ```
 
 **Footprint.** `BitTimingSolution` is 16 bytes (two 32-bit words and four
@@ -660,12 +665,12 @@ under 100 bytes. Code size is dominated by the two integer divisions in the
 search and the `u64` arithmetic in the quantum conversion; an optimized
 Cortex-M4 build is under 1 KiB of `.text`.
 
-**Time complexity.** The outer loop runs at most 18 times (8 through 25) and
-the inner loop at most 23 times (tseg1 from 1 to quanta − 2), so the search
-examines at most 261 candidate splits, each with constant work: one modulo, one
-64-bit division, one tolerance multiply, and one topology compare. The
-algorithm is \(O(1)\) in the number of nodes and in the bit rate; the only
-variable is the bounded quantum range.
+**Cost.** The outer loop runs at most 18 times (quanta 8 through 25) and the
+inner loop at most 23 times (`tseg1` from 1 to `quanta − 2`), so the search
+examines at most 261 candidate splits. Each candidate performs one modulo, one
+64-bit division, one tolerance multiply, and one topology compare. The count is
+fixed: it does not depend on node count, bit rate, or clock, only on the bounded
+quantum range.
 
 **MISRA C++:2023 rationale.** Every narrowing conversion is explicit:
 `static_cast<u16>` at the register boundary, `static_cast<u32>` for the

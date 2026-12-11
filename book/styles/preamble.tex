@@ -178,7 +178,7 @@
 % Zebra striping: colour only. The mono interior relies on the rules alone, so
 % that no grey band can print.
 \ifcpMono \else \rowcolors{1}{}{cpPaper} \fi
-\setlength{\tabcolsep}{5pt}
+\setlength{\tabcolsep}{3pt}
 
 % ------------------------------ CODE BLOCKS --------------------------------
 % Pandoc emits \begin{Shaded}...\begin{Highlighting}. Wrap every listing in a
@@ -383,7 +383,7 @@
 \AtBeginEnvironment{quote}{\small\itshape\color{cpInk}}
 % Tables sit one size smaller than the body text: it buys the columns room and
 % keeps wide reference tables readable.
-\AtBeginEnvironment{longtable}{\small\renewcommand{\arraystretch}{1.1}}
+\AtBeginEnvironment{longtable}{\footnotesize\renewcommand{\arraystretch}{1.1}\let\raggedright\RaggedRight\hyphenpenalty=100 \exhyphenpenalty=100 \emergencystretch=2em}
 
 % ------------------------------- HYPERREF ----------------------------------
 \usepackage[hidelinks,bookmarks=true,bookmarksopen=true,

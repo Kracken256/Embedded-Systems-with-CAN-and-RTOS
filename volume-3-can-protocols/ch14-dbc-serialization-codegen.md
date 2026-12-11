@@ -1,7 +1,7 @@
 ## DBC, Serialization, Codegen
 
 ::: {.chaptermeta}
-Chapter 14 of 17 · Volume III · Time O(1) pack/unpack · Space O(1) frame
+Chapter 14 of 37 · Volume III · test_ch14
 :::
 
 A DBC file is an encoding contract. Every signal it declares fixes a start bit, a length, a byte order, a sign, a scale, an offset, and a value window, and every producer and consumer of that signal must agree on all of them. The frame itself carries no vocabulary. The CAN arbitration identifier says which message is on the wire; the cyclic redundancy check says the bits arrived intact; nothing on the bus says what a pair of bytes means. That meaning lives entirely in the contract, and a code generator is the machine that turns the contract into pack and unpack functions. When the generator and the contract disagree about one attribute, the firmware still runs, the bus still sees frames, and the value is still wrong.
@@ -17,7 +17,7 @@ After this chapter you can:
 1. Read a `BO_`/`SG_` record and state which attributes fix the wire layout and which fix the physical meaning.
 2. Derive the absolute bit position of any raw bit for both the Intel and the Motorola convention, and state the conversion rule that is valid inside one byte.
 3. Quantise a physical value to a raw count with round-half-away-from-zero, decode it back with \(y = mx + b\), and bound the quantisation error.
-4. Pack and unpack signals across byte boundaries in O(1) time and O(1) space, with no pointer arithmetic beyond the frame array.
+4. Pack and unpack signals across byte boundaries with at most 64 bit visits and a fixed frame-sized workspace, and no pointer arithmetic beyond the frame array.
 5. Prove with host tests that pack and unpack are inverses on boundary-crossing vectors, and that the two byte-order conventions are not interchangeable.
 6. Parse a DBC subset into a fixed-capacity database that rejects out-of-frame and overlapping signals at parse time, returning `embedded::Expected` instead of a sentinel value.
 
@@ -229,7 +229,7 @@ Saturation is not a silent clamp: the caller can compare the decoded value again
 
 #### Cost and the number of byte orders
 
-Each pack or unpack visits exactly \(L\) bit positions, reads or writes one byte each time, and performs constant work per bit, so both operations are \(O(L)\) with \(L \le 64\) fixed by the contract: memory \(O(1)\), time bounded by 64 iterations. The database parse scans the text once and stores at most `kMaxMessages` messages and `kMaxSignals` signals, so its memory is \(O(1)\) independent of the file and its time is \(O(\text{file length})\).
+Each pack or unpack visits exactly \(L\) bit positions, reads or writes one byte each time, and performs constant work per bit, with \(L \le 64\) fixed by the contract: storage is the frame itself, and the loop runs at most 64 times. The database parse scans the text once and stores at most `kMaxMessages` messages and `kMaxSignals` signals, so its storage is fixed and its loop count follows the file length.
 
 Finally, count the possible byte orders for a field that spans \(k\) bytes. The \(k\) bytes can be permuted in \(k!\) ways, but DBC canonically names exactly two: Intel places the least significant byte first, Motorola places the most significant byte at the start bit. All other permutations are describable but non-canonical, which is why a codec has two paths and not a permutation parameter. Testing both canonical paths against golden vectors therefore covers the entire space of DBC-conformant payloads.
 
@@ -303,23 +303,72 @@ A single byte of this table — positions 7 and 8 — contains the entire failur
 
 Three types separate the contract, the codec, and the parse. `DbcSignal` is a value: a bounded name, a bounded unit, the start bit, the length, the byte order, the sign, and the four scale fields. `SignalCodec` is stateless — every operation is a `static constexpr` function — because a codec has no state that is not in the descriptor. `DbcDatabase` is a fixed-capacity parse result: at most four messages and sixteen signals, with each message recording the slice of the signal array that belongs to it.
 
-Three decisions make the implementation hard to misuse. First, names and units are bounded `std::array` fields rather than pointers, so a parsed signal is a value that can be copied out of the database and outlived it — there is no view into the source text and no lifetime that can dangle. Second, the byte-order walk is a function of the descriptor, and the codec has no default path that guesses: `ByteOrder::intel` and `ByteOrder::motorola` select explicit loops, and the test pins both. Third, validation happens where the raw bits are still a run of positions rather than a decoded number: `DbcDatabase::parse` rejects a signal that leaves its payload and a signal whose occupancy mask collides with an earlier signal's, and every codec entry point calls `check` against the frame size before it touches a payload byte.
+Three decisions make the implementation hard to misuse. Names and units are
+bounded `std::array` fields, so a parsed signal is a value with no view into the
+source text. The byte-order walk is selected by `ByteOrder::intel` or
+`ByteOrder::motorola`, with no guessing default. Validation happens while the
+raw bits are positions: `DbcDatabase::parse` rejects a signal that leaves its
+payload or collides with an earlier mask, and every codec entry point calls
+`check` before touching a byte.
 
-`quantise` is the only floating-point-heavy path, and its contract is stated in the code: round half away from zero, saturate to the range the field width can represent, and treat a non-finite input as an error rather than a silent rail. The two's-complement pattern of a signed field is produced as the low `length` bits, exactly as the wire carries it, so `pack_raw` and `quantise` can be composed without a second masking rule.
+The Motorola walk is the part that is easy to get wrong: bit 7 is followed by bit 15, not bit 8, and the walk descends within each byte. `bits_ok()` runs the walk before any bit is read or written, so a signal that leaves the 512-bit payload is rejected at the descriptor rather than clipped at the frame edge.
 
 ```cpp
-@@INCLUDE:code/include/can/ch14_dbc_codec.hpp@@
+@@EXCERPT:code/include/can/ch14_dbc_codec.hpp:98:123@@
 ```
+
+`pack_raw` and `unpack_raw` are the two directions of the same walk. Intel is a monotone run from the start bit; Motorola materialises the sawtooth and consumes the field from its most significant bit. Both call `check` first and return `Expected`.
 
 ```cpp
-@@INCLUDE:code/tests/test_ch14.cpp@@
+@@EXCERPT:code/include/can/ch14_dbc_codec.hpp:236:286@@
 ```
 
-**Footprint.** `DbcSignal` is 72 bytes: a 24-byte name, a 2-byte start bit, a 1-byte length, a 1-byte byte-order enumeration, a 1-byte sign flag, three bytes of padding, four doubles (factor, offset, minimum, maximum) totalling 32 bytes, an 8-byte unit, and tail padding. `SignalCodec` is stateless; an object is one byte and every operation is a `static constexpr` function, so the compiler is free to inline the codec into its callers. `DbcDatabase` is 1200 bytes: four 8-byte messages, sixteen 72-byte signals, and two 8-byte counters. That is less than fifteen CAN FD frames of RAM for a complete parse result, with no heap, no static storage beyond the objects themselves, and no lookup table. A host `-Os` build of a translation unit that calls every public operation measures 2,660 bytes of `.text` in total, with the largest single routine — `quantise` — at 313 bytes and the two walks between 209 and 218 bytes each. The Cortex-M4 build is expected to land in the same range, because the wide arithmetic is confined to the 64-bit position accumulator and the four double scale fields.
+`quantise` is the only floating-point-heavy path, and its contract is stated in the code: round half away from zero, saturate to the range the field width can represent, and treat a non-finite input as an error rather than a silent rail. The two's-complement pattern of a signed field is produced as the low `length` bits, exactly as the wire carries it. The negated comparisons are the deliberate NaN-total form.
 
-**Time complexity.** `pack_raw` and `unpack_raw` visit exactly `length` bit positions, at most 64, read or write one byte per visit, and use no temporary buffer: O(1) memory, and a worst-case bound of 64 iterations that is known at compile time. `quantise` and `decode` are O(1): one division or multiplication, one comparison bracket, one sign extension. `occupancy` walks the same field once. `DbcDatabase::parse` scans the text once and stores a fixed number of records, so its time is O(file length) with O(1) memory; `find` is O(kMaxMessages × kMaxSignals), bounded at 64 name comparisons. No operation iterates over the payload size, the number of nodes, or the file length in a loop that nests.
+```cpp
+@@EXCERPT:code/include/can/ch14_dbc_codec.hpp:291:321@@
+```
 
-**MISRA C++:2023 rationale.** Every narrowing conversion is explicit: `static_cast<u16>` in the position arithmetic, `static_cast<u8>` at the byte read and write, and `static_cast<u64>` or `static_cast<i64>` at the value-format boundaries. The scoped enumerations have fixed underlying types, every object has a member initializer, and no parameter is unused. There is no `reinterpret_cast`, no dynamic allocation, no exception, no RTTI, and no virtual dispatch. Pointer arithmetic is limited to the monotone cursor over the NUL-terminated DBC text, which never dereferences past the terminator and never subtracts. The constants with semantic meaning — `kMaxBit`, `kNameCapacity`, `kUnitCapacity`, the capacities — are named class members rather than literals in the logic. The one floating-point-to-integer conversion in `quantise` is guarded by ordered comparisons so no out-of-range cast is possible, and rounding is written explicitly rather than left to the ambient rounding mode; the negated comparisons are the deliberate NaN-total form, and a non-finite input returns `DbcError::not_finite` rather than a value. Every fallible operation returns `Expected` and is marked `[[nodiscard]]`, so an ignored result is a warning, not a silent state change. The deviation from a strict reading of the rule against bit operations is confined to `write_bit`, `read_bit`, and the occupancy masks; each is documented at the point of use and each operates on `u64` and `u8` values, never on a C++ bit-field, which the chapter's register rule forbids.
+The parser accepts the `BO_`/`SG_` subset and keeps an occupancy mask per message. A signal whose mask collides with an earlier signal's is refused, and the check runs while the raw bits are still positions rather than a decoded number.
+
+```cpp
+@@EXCERPT:code/include/can/ch14_dbc_codec.hpp:425:456@@
+```
+
+The host test pins both conventions against the same raw count, so a swapped walk still passes a round trip but fails the wire bytes. It also pins the overlap rule for Intel-Intel and Motorola-Intel pairs, and the adjacency that must remain legal.
+
+```cpp
+@@EXCERPT:code/tests/test_ch14.cpp:346:373@@
+```
+
+**Footprint.** `DbcSignal` is 72 bytes: a 24-byte name, the start bit, length,
+order, sign, padding, four doubles, and an 8-byte unit. `SignalCodec` is
+stateless; an object is one byte and every operation is a `static constexpr`
+function. `DbcDatabase` is 1,200 bytes: four 8-byte messages, sixteen 72-byte
+signals, two counters. That is less than fifteen CAN FD frames of RAM, with no
+heap and no lookup table. A host `-Os` build calling every public operation is
+2,660 bytes of `.text`; `quantise` is the largest routine at 313 bytes, and the
+two walks are 209 and 218 bytes. The Cortex-M4 build should land in the same
+range, because wide arithmetic is confined to the 64-bit accumulator and the
+doubles.
+
+**Cost.** `pack_raw` and `unpack_raw` visit exactly `length` bit positions, at most 64, with one byte read or written per visit and no temporary buffer. `quantise` and `decode` perform one division or multiplication, one comparison bracket, and one sign extension. `occupancy` walks the same field once. `DbcDatabase::parse` scans the text once and stores at most four messages and sixteen signals: the loop count follows the file length, while storage is fixed. `find` performs at most 64 name comparisons. No loop nests.
+
+**MISRA C++:2023 rationale.** Every narrowing conversion is explicit:
+`static_cast<u16>` in the position arithmetic, `static_cast<u8>` at the byte
+read and write, and `static_cast<u64>` or `static_cast<i64>` at the
+value-format boundaries. Enumerations have fixed underlying types, every object
+has a member initializer, and no parameter is unused. There is no
+`reinterpret_cast`, dynamic allocation, exception, RTTI, or virtual dispatch.
+Pointer arithmetic is limited to the monotone cursor over the NUL-terminated
+DBC text, which never dereferences past the terminator. Semantic constants —
+`kMaxBit`, `kNameCapacity`, `kUnitCapacity`, the capacities — are named class
+members. The one floating-point-to-integer conversion in `quantise` is guarded
+by ordered comparisons, so no out-of-range cast is possible; rounding is
+explicit and a non-finite input returns `DbcError::not_finite`. Every fallible
+operation returns `Expected` and is `[[nodiscard]]`. The deviation on bit
+operations is confined to `write_bit`, `read_bit`, and the occupancy masks;
+each is documented and operates on `u64` and `u8`, never on a C++ bit-field.
 
 ### Lab 1 — Guided: Rebuild the Line 4 frame
 

@@ -1,7 +1,7 @@
 ## Fault Confinement, Gatekeeper
 
 ::: {.chaptermeta}
-Chapter 13 of 17 · Volume III · Time O(1) state check · Space O(1) counters
+Chapter 13 of 37 · Volume III · test_ch13
 :::
 
 At 06:04 on a January morning, Line 4 lost servo axis A for the fourth time
@@ -487,65 +487,88 @@ block.
 
 The three types separate the protocol, the queue, and the policy.
 `BusOffManager` owns `TEC`, `REC`, the three-state machine, and the recovery
-arithmetic. It exposes the counters and the state as const accessors, accepts
-error and success events, and advances the recovery count from a run of
-recessive bits. `try_recover()` is the only exit from bus-off; it refuses an
-incomplete sequence and a counter reset while the node is bus-off.
-`TxMailbox<Capacity>` is a fixed array of slots with an insertion sort, a
+arithmetic, exposes the counters as const accessors, and advances the recovery
+count from a run of recessive bits. `try_recover()` is the only exit from
+bus-off. `TxMailbox<Capacity>` is a fixed array with an insertion sort, a
 priority-ordered head, cancellation by raw identifier, and a completion pop.
-`CanGatekeeper` composes the two, owns the bit-time clock and the back-off
-ladder, and latches the permit.
+`CanGatekeeper` composes the two, owns the bit-time clock and back-off ladder,
+and latches the permit.
 
 The 256 value is deliberate: the standard's predicate is `TEC > 255`, which an
 8-bit field cannot hold. The manager keeps a 16-bit counter and saturates at
-256 so the test can check the boundary; the controller instead sets `PSR.BO`
-on the increment beyond 255 and leaves `ECR.TEC` at 255.
+256; the controller instead sets `PSR.BO` beyond 255 and leaves `ECR.TEC` at
+255.
 
-The permit latch is the part that makes the policy hard to bypass. The
-application can call `request_transmit()` as often as it likes, but the call
-returns `GateError::not_error_active` or `GateError::quiet_window_unproven`
-until `try_rejoin()` has succeeded. The application cannot set the permit
-directly, and `reset()` returns `GateError::reset_refused` while the node is
-bus-off. The mailbox is a queue of admitted frames, not a second admission path.
+The permit latch is what makes the policy hard to bypass. `request_transmit()`
+returns `not_error_active` or `quiet_window_unproven` until `try_rejoin()`
+succeeds; the application cannot set the permit, and `reset()` returns
+`reset_refused` while the node is bus-off. The mailbox is a queue of admitted
+frames, not a second admission path.
+
+TEC saturates at 256 so `TEC > 255` is observable in a 16-bit field; REC
+saturates at 128, and the first successful reception above the error-passive
+level drops it to 127 in one step rather than decrementing.
 
 ```cpp
-@@INCLUDE:code/include/can/ch13_busoff_gatekeeper.hpp@@
+@@EXCERPT:code/include/can/ch13_busoff_gatekeeper.hpp:123:178@@
 ```
 
+Recovery is counted in whole recessive-bit groups: every 11 completed bits
+advance one sequence, and the remainder is the live run length. `try_recover()`
+refuses an incomplete 128 × 11 sequence and a plain counter reset while the
+node is bus-off.
+
 ```cpp
-@@INCLUDE:code/tests/test_ch13.cpp@@
+@@EXCERPT:code/include/can/ch13_busoff_gatekeeper.hpp:184:222@@
+```
+
+The mailbox keeps priority order by insertion. It stores at most `Capacity`
+frames, so the shift loop and the pop loop are bounded by the capacity.
+
+```cpp
+@@EXCERPT:code/include/can/ch13_busoff_gatekeeper.hpp:282:300@@
+```
+
+`CanGatekeeper::try_rejoin()` checks the recovery run, the back-off deadline,
+and a fresh quiet window before it sets the permit. `request_transmit()` is the
+only consumer of that permit and refuses any state except error-active.
+
+```cpp
+@@EXCERPT:code/include/can/ch13_busoff_gatekeeper.hpp:435:470@@
+```
+
+The test excerpt follows the babbling-node sequence: 32 transmit errors drive
+the node bus-off, a reset and a transmit request are refused, 1,407 recessive
+bits are one short, and the 1,408th bit plus the quiet window authorizes the
+rejoin.
+
+```cpp
+@@EXCERPT:code/tests/test_ch13.cpp:258:294@@
 ```
 
 **Footprint.** `BusOffManager` is 8 bytes: two 16-bit counters, a 16-bit
 sequence count, an 8-bit run length, and an 8-bit state. `Frame` is 80 bytes,
-`Slot` is 84 bytes, and `TxMailbox<4>` is 344 bytes. `TxMailbox<8>` is 680
-bytes and `CanGatekeeper` is 712 bytes, which is the manager plus the mailbox
-plus the clock, deadline, back-off, exponent, quiet-run, and permit fields. A
-host `-Os` build of a translation unit that calls every public operation is
-2,236 bytes of `.text`; the Cortex-M4 build is expected to be in the same range
-and under 2.5 KiB, because the only wide arithmetic is the 64-bit bit clock and
-the mailbox copy loops. There is no static storage beyond the objects
-themselves, no heap, and no lookup table.
+`Slot` 84, `TxMailbox<4>` 344, `TxMailbox<8>` 680, and `CanGatekeeper` 712. A
+host `-Os` build of a unit calling every public operation is 2,236 bytes of
+`.text`; the Cortex-M4 build should stay under 2.5 KiB, as the only wide
+arithmetic is the 64-bit bit clock. There is no heap and no lookup table.
 
-**Time complexity.** The state check in `request_transmit()` is O(1): two
-enum comparisons, two integer comparisons, and a capacity check. The recovery
-update is O(1) per call: one division and one remainder by the constant 11,
-followed by a saturating addition. The mailbox insertion is O(n) in the
-capacity, which is bounded at 8 by the compile-time parameter, so the worst case
-is seven frame moves; the pop and cancel paths are also bounded by 8. The
-gatekeeper never iterates over the number of nodes or the length of a frame.
+**Cost.** `request_transmit()` performs two enum comparisons, two integer
+comparisons, and a capacity check. The recovery update performs one division
+and one remainder by 11, then one saturating addition. Mailbox insertion moves
+at most seven frames; pop and cancel touch at most eight entries. No loop runs
+over node count or frame length.
 
 **MISRA C++:2023 rationale.** Every narrowing conversion is explicit:
 `static_cast<u16>` and `static_cast<u8>` at the counter and run-length
-boundaries, and `static_cast<u32>` before the recovery product. The scoped
-enumerations have fixed underlying types, every object has a member initializer,
-and no parameter is unused. There is no pointer arithmetic, no
-`reinterpret_cast`, no dynamic allocation, no exception, no RTTI, and no
-virtual dispatch. The constants 8, 128, 11, 5, and 45056 are named class
-members rather than literals in the logic, and the fallible operations return
+boundaries, and `static_cast<u32>` before the recovery product. Enumerations
+have fixed underlying types, every object has a member initializer, and no
+parameter is unused. There is no pointer arithmetic, `reinterpret_cast`,
+dynamic allocation, exception, RTTI, or virtual dispatch. The constants 8, 128,
+11, 5, and 45056 are named class members, and fallible operations return
 `Expected`, so an ignored result is a `[[nodiscard]]` warning rather than a
-silent state change. The mailbox capacity is a template parameter, which makes
-overflow a compile-time-shaped value error instead of a runtime allocation.
+silent state change. Mailbox capacity is a template parameter, so overflow is a
+compile-time-shaped value error rather than a runtime allocation.
 
 ### Lab 1 — Guided: Reproduce the counter thresholds
 

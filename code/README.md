@@ -52,5 +52,7 @@ The full contract is in `../SPEC.md` and `../AGENTS.md`. In short:
 
 ## Status
 
-This is the initial scaffold. The headers compile and the tests pass; the
-chapters are stubs until their `.draftnote` blocks are removed.
+The library is complete for all 37 chapters. The headers compile under the
+normative C++20 warning set, and all 45 host tests pass with `make verify-code`.
+Every production listing in the manuscript is extracted from one of these
+headers or tests.

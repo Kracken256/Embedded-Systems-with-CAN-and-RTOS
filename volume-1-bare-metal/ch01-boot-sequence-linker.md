@@ -1,7 +1,7 @@
 ## Boot Sequence & Linker Scripts
 
 ::: {.chaptermeta}
-Chapter 1 of 17 · Volume I · Time \(O(N)\) boot · Space \(O(1)\) auxiliary
+Chapter 1 of 37 · Volume I · test_boot_sequence
 :::
 
 ::: {.designcard title="Core invariant"}
@@ -603,42 +603,31 @@ instead of producing an image that fails at run time.
 
 ### Implementation — Verified C++20
 
-The implementation separates three concerns that are often mixed in a single
-startup file:
-
-- `boot/linker.hpp` defines the region descriptors and the error domain;
-- `boot/startup.hpp` validates, copies, clears, and publishes in the required
-  order;
-- the platform adapter owns the target-specific hooks: `PRIMASK`, `VTOR`,
-  CPACR, and the constructor array.
-
-The headers are pointer-typed, host-testable, and depend on no C library, heap,
-or C++ runtime.
+The implementation separates the linker vocabulary from the boot sequence. These
+are the structures the linker script must produce; a region that is zero-length
+is legal, but a non-empty region with a null pointer is not.
 
 ```cpp
-@@INCLUDE:code/include/boot/linker.hpp@@
+@@EXCERPT:code/include/boot/linker.hpp:41:84@@
 ```
 
-```cpp
-@@INCLUDE:code/include/boot/startup.hpp@@
-```
-
-The error type is a zero-overhead discriminated union. The implementation below
-is the one used by the boot test; its `T` and `E` types are trivially copyable
-and destructible, so the union is safe without a non-trivial destructor.
+`run()` is the whole contract in one place: validate every region and hook
+before touching memory, then mask interrupts, copy `.data`, clear `.bss`, copy
+the vectors, publish the table, enable the FPU, run the constructors, and open
+the interrupt gate. No step can be reordered without breaking the test.
 
 ```cpp
-@@INCLUDE:code/include/embedded/expected.hpp@@
+@@EXCERPT:code/include/boot/startup.hpp:42:102@@
 ```
 
 The host test checks the boot contract, not the flash controller: a source
 array stands in for the load image, a poisoned destination for SRAM, and a
-recording hook observes the publishes. The test fails if `.data` is not copied,
-if `.bss` is not cleared, if the vector table is published before it is complete,
-or if the FPU is enabled after a constructor runs.
+recording hook observes the publishes. The excerpt below is the rejection
+proof: a size mismatch must be reported before any byte is copied or any
+interrupt is masked.
 
 ```cpp
-@@INCLUDE:code/tests/test_boot_sequence.cpp@@
+@@EXCERPT:code/tests/test_boot_sequence.cpp:120:133@@
 ```
 
 The verification command is:
@@ -691,16 +680,16 @@ The footprint on the Cortex-M ABI follows from the pointer and `usize` sizes:
 | `BootHooks`   | 20 B             | five function pointers          |
 
 The configuration is `constinit` and lives in flash. The two copy loops and the
-clear loop are \(O(N)\), use one word of temporary state, and allocate nothing.
-Code size depends on the compiler's loop lowering, but the algorithm has three
-bounded loops and a fixed call sequence; it cannot grow with the number of
-application objects. `run()` is \(O(N_{\text{vec}} + N_{\text{data}} +
-N_{\text{bss}})\) and \(O(1)\) in auxiliary memory.
+clear loop touch each word once, use one word of temporary state, and allocate
+nothing. Code size depends on the compiler's loop lowering, but the algorithm
+has three bounded loops and a fixed call sequence; it cannot grow with the
+number of application objects. `run()` touches each vector, data, and bss word
+once and uses a fixed number of words of auxiliary memory.
 
-::: {.complexity title="Boot algorithm budget"}
-The copy loops touch each word once. Validation is constant time. The
-constructor array adds a term that is fixed by the link, not by run-time input.
-No operation is superlinear, and no operation allocates.
+::: {.budget title="Boot algorithm budget"}
+The copy loops touch each word once. Validation performs a fixed sequence of
+descriptor checks. The constructor array adds a term that is fixed by the link,
+not by run-time input. No loop is nested, and no operation allocates.
 :::
 
 MISRA C++:2023 rationale for the reusable headers:
@@ -803,7 +792,7 @@ the interrupt gate opens, and checks:
 - `_estack` lies inside the RAM region and is 8-byte aligned;
 - the number of copied words matches the linker descriptor.
 
-The self-test must be \(O(N)\) in the bytes checked, use no allocation, and
+The self-test must touch each checked byte once, use no allocation, and
 return `Expected<void, BootError>`. On failure, call the platform's fatal-error
 routine, which disables interrupts and enters the safe state defined by the
 hazard analysis; do not print a message from the reset path unless the debug
@@ -892,8 +881,9 @@ published too early, or the FPU is enabled after a constructor.
    failure that occurs if the two descriptor sizes are accidentally swapped.
 
 5. **Boot self-test and budget.** Add the self-test from Lab 3 to the reference
-   implementation. Derive its worst-case additional time, prove that it remains
-   \(O(N)\), and show that the RAM budget still holds when the self-test uses no
+   implementation. Derive its worst-case additional time, prove that it still
+   touches each checked byte once, and show that the RAM budget still holds when
+   the self-test uses no
    additional static storage. Describe the safe-state transition on failure and
    the evidence a safety auditor should expect.
 

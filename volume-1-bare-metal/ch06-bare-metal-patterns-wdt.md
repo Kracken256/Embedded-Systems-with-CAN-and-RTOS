@@ -1,7 +1,7 @@
 ## Bare-Metal Patterns & Watchdogs
 
 ::: {.chaptermeta}
-Chapter 6 of 17 · Volume I · Time \(O(1)\) dispatch and check · Space \(O(1)\) state
+Chapter 6 of 37 · Volume I · test_ch06
 :::
 
 ::: {.patterncard title="Core invariant"}
@@ -511,18 +511,43 @@ Compaction writes the retained window to the destination before it erases the so
 
 ### Implementation — Verified C++20
 
-The header contains four types with one discipline: each exposes invariant-preserving operations and is a bounded, allocation-free step.
+The header contains four types with one discipline: each exposes
+invariant-preserving operations and is a bounded, allocation-free step. The
+listings show the transition table, the run-to-completion dispatch, the joint
+refresh predicate, and the two-mask progress contract. The fault log is
+described above and remains in the compiled header.
 
-- `Hfsm` stores the active state in a `std::variant` and dispatches with `std::visit`.
-- `WatchdogWindow` evaluates the IWDG timeout, WWDG tick, and joint predicate; `ProgressBitmap` and `FaultLog<PageRecords>` hold the masks and the two-page pool.
+The transition table is the single source of truth. `next_state()` first looks
+for a direct row and then offers the event to the parent, which is how
+`Recovering` inherits `Faulted`'s reset transition.
 
 ```cpp
-@@INCLUDE:code/include/hal/ch06_hfsm_wdt.hpp@@
+@@EXCERPT:code/include/hal/ch06_hfsm_wdt.hpp:46:120@@
 ```
 
-Dispatch must not allocate or branch through a vtable: `std::visit` emits a switch on the variant index. Construction is one entry, a transition one exit plus one entry, an ignored event nothing. The test drives every valid transition, several invalid ones, and the inherited reset.
+Dispatch must not allocate or branch through a vtable: `std::visit` emits a
+switch on the variant index. Construction is one entry, a transition one exit
+plus one entry, an ignored event nothing.
 
-The watchdog model is `constexpr` functions, not a driver. The IWDG timeout truncates the register formula to integer milliseconds, and the watchdog expires no later than that. The WWDG tick follows the same rule; a tick that truncates to zero is invalid. Only the joint predicate authorizes a refresh; it requires progress, both lower bounds, the WWDG upper bound, and the IWDG deadline. No overload omits progress; that convenience form would become the bypass.
+```cpp
+@@EXCERPT:code/include/hal/ch06_hfsm_wdt.hpp:203:224@@
+```
+
+Only the joint predicate authorizes a refresh; it requires progress, both lower
+bounds, the WWDG upper bound, and the IWDG deadline. No overload omits progress;
+that convenience form would become the bypass.
+
+```cpp
+@@EXCERPT:code/include/hal/ch06_hfsm_wdt.hpp:403:415@@
+```
+
+`ProgressBitmap` keeps two masks. `seen` is history and never clears; `advanced`
+is liveness and clears at every refresh. `all_marked()` requires both, so a task
+that reported once and then died cannot authorize the next refresh.
+
+```cpp
+@@EXCERPT:code/include/hal/ch06_hfsm_wdt.hpp:423:493@@
+```
 
 ::: {.note title="Resolution limit of the millisecond model"}
 The model is exact for the 2.048 MHz PCLK1 and for IWDG configurations whose LSI product is a whole millisecond. It is not bit-exact at 170 MHz with a fractional tick; the adapter computes WWDG edges from the cycle count or picks an integer-millisecond prescaler.
@@ -530,10 +555,12 @@ The model is exact for the 2.048 MHz PCLK1 and for IWDG configurations whose LSI
 
 The log's append is a two-phase write: magic, payload, CRC, commit. `valid()` requires magic, commit, and CRC. `recover()` finds the newest record with the wrap-safe comparator and resumes numbering. `compact()` sorts oldest first, dedupes, erases the destination, writes the retained records, and erases the source. The test covers a torn record, bad CRC, a full pool, a page wrap, an interrupted compaction, and a sequence wrap from `0xFFFF_FFFE` to `1`.
 
-The test includes the chapter header and `test_support.hpp`, uses `CHECK`, and returns `embedded::test::finish("test_ch06")`.
+The test excerpt is the liveness proof: after `clear()`, the history mask still
+contains the old bits, but `advanced` is empty and the refresh is refused until
+every required task reports again.
 
 ```cpp
-@@INCLUDE:code/tests/test_ch06.cpp@@
+@@EXCERPT:code/tests/test_ch06.cpp:130:149@@
 ```
 
 The verification command:
@@ -564,7 +591,7 @@ The Cortex-M footprint follows from the member types; the host build uses a 64-b
 | `FaultLog<4>` | 204 B | eight 24-byte records plus three 32-bit fields |
 | `FaultLog<4>::Record` | 24 B | six 32-bit words |
 
-`Hfsm::dispatch` is \(O(1)\): a nine-row scan, a parent fallback, a variant visit. `WatchdogWindow::can_refresh` is four comparisons; the bitmap is constant time over two words. `FaultLog::append` is \(O(P)\) for the slot and \(O(1)\) for the 16-byte CRC; `recover` and `latest` are \(O(P)\); `compact` is \(O(P^2)\) from the insertion sort, with \(P \le 16\) fixed at compile time. No operation allocates.
+`Hfsm::dispatch` scans at most nine rows, follows at most one parent fallback, and performs one variant visit. `WatchdogWindow::can_refresh` is four comparisons; the bitmap check touches two words. `FaultLog::append` writes one slot and computes a 16-byte CRC; `recover` and `latest` scan at most \(P\) records; `compact` is an insertion sort over at most \(P\) records, so its worst case is \(P(P-1)/2\) record moves, with \(P \le 16\) fixed at compile time. No operation allocates.
 
 MISRA C++:2023 rationale:
 

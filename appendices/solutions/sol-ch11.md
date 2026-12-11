@@ -7,13 +7,14 @@ of 20, `NTSEG1=11` is 12 quanta before the sample point, `NTSEG2=3` is four
 quanta after it, and `NSJW=0` is a one-quantum jump:
 
 $$
+\begin{gathered}
 P = \text{NBRP}+1 = 20,
 \qquad
 \text{tseg1} = \text{NTSEG1}+1 = 12,
 \qquad
-\text{tseg2} = \text{NTSEG2}+1 = 4,
-\qquad
+\text{tseg2} = \text{NTSEG2}+1 = 4,\\
 \text{SJW} = \text{NSJW}+1 = 1.
+\end{gathered}
 $$
 
 | Symbol | Meaning | Unit |

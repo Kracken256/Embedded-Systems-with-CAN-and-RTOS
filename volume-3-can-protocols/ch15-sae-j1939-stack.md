@@ -1,7 +1,7 @@
 ## SAE J1939 Stack
 
 ::: {.chaptermeta}
-Chapter 15 of 17 · Volume III · Time O(1) per PGN · Space O(1) per connection
+Chapter 15 of 37 · Volume III · test_ch15
 :::
 
 The service laptop on Genset 12 reported 1472.0 rpm while the control panel held 1477.8 rpm. Both readings were in range and neither tripped a fault. The difference was the arithmetic fingerprint of a one-byte shift: the laptop decoded engine speed from transport frames before the transport protocol had reassembled them. Two weeks later the same site showed a second symptom: address 0x80 answered with two identities, because a node that lost an address claim kept transmitting it. Neither fault was electrical. Both were missing layers, software that treated every frame as a complete message and a claim that never accepted that it had lost.
@@ -283,19 +283,39 @@ The header defines four types and one rule. `TransportProtocol` is the session m
 
 Two design choices deserve attention. The span from `Delivery` points into the stack's own storage: a single frame is copied into `single_frame_`, and a reassembled message points into the session buffer, so it survives the producing expression. Every fallible operation returns `Expected` and is `[[nodiscard]]`, so a caller that ignores `premature_dispatch` or `bad_sequence` gets a warning instead of a silently shifted signal.
 
+`open_session()` validates the announced size against the 7-byte packet rule before it allocates a slot. It reuses a slot only for the same source and PGN; a second PGN from the same source is `duplicate_session`, not a silent overwrite.
+
 ```cpp
-@@INCLUDE:code/include/proto/ch15_j1939_stack.hpp@@
+@@EXCERPT:code/include/proto/ch15_j1939_stack.hpp:452:491@@
 ```
 
-The host test is the executable form of the invariant. It decomposes six identifiers and checks the PDU1/PDU2 rule against the shared decoder. It walks the claim state machine through the 249/1/250 ms window sequence, forces a fixed NAME to lose and verifies it stops at `cannot_claim` with the null address and no retransmission, moves an arbitrary-capable NAME to the next address, and refuses a duplicate NAME. It runs a BAM transfer, destroys it with an out-of-order packet, and proves completion arrives only on the final packet. It fills the connection table, aborts a session, and expires another by T1. The dispatch gate refuses a partial payload while an unrelated session is open and still delivers EEC1 concurrently; the same gate refuses a single-frame Software ID even with no session. The DM1 decoder keeps the 19-bit SPN, FMI, conversion method, and occurrence count, rejects a DM2 decode of a DM1 frame with `wrong_pgn`, and refuses a payload longer than the fault table instead of truncating it. Each check is a mutation detector: removing the gate, the sequence comparison, the NAME comparison, or the resolution factor makes the test fail.
+`on_data()` is the sequence gate. A frame whose sequence byte is not the next expected packet destroys the session instead of patching the gap.
 
 ```cpp
-@@INCLUDE:code/tests/test_ch15.cpp@@
+@@EXCERPT:code/include/proto/ch15_j1939_stack.hpp:545:567@@
+```
+
+`J1939Stack::on_frame` routes the two transport PGNs into the reassembler and refuses any application PGN from a source with an open session for that PGN. A completed transfer is the only path that produces a delivered message, and a single frame is copied before its span escapes.
+
+```cpp
+@@EXCERPT:code/include/proto/ch15_j1939_stack.hpp:623:662@@
+```
+
+`DmMessage::decode` checks the PGN before it reads a byte. The 19-bit SPN straddles bytes 0, 1, and the top three bits of byte 2; the FMI is the low five bits of byte 2, and the conversion method is the top bit of byte 3.
+
+```cpp
+@@EXCERPT:code/include/proto/ch15_j1939_stack.hpp:746:780@@
+```
+
+The test excerpt is the dispatch gate in action: a 12-byte status block is announced by BAM, the first data frame leaves the transfer incomplete, and a single-frame copy of the same PGN is refused with `premature_dispatch` while an unrelated EEC1 frame is still delivered. Completion then produces the 12-byte payload, and the naive decode of the raw TP.DT frame is shown wrong by 0x2E00 against 0x2E2E.
+
+```cpp
+@@EXCERPT:code/tests/test_ch15.cpp:406:445@@
 ```
 
 **Footprint.** `AddressClaimer` is 16 bytes: the NAME, address, state, 16-bit timer, and attempt counter. `TransportProtocol` is 3608 bytes, dominated by two sessions of 1785 payload bytes plus metadata; the two-session bound is the J1939-21 concurrency requirement, not a tuning knob. `J1939Stack` adds eight bytes of single-frame storage, for 3616 bytes, and the test asserts it stays within 4 KiB. `DmMessage` is 40 bytes with its four-code table, and a trouble code is eight bytes. No type allocates, so SRAM cost is fixed at compile time.
 
-**Time complexity.** Per frame, `J1939Stack::on_frame` is \(O(1)\): one PGN extraction, a two-entry scan, and a dispatch or seven-byte copy. A complete transfer of \(N\) packets costs \(O(N)\) copies of at most seven bytes, linear in the payload and nothing more; there is no sorting, search, or allocation. `AddressClaimer` is constant time per event, and `DmMessage::decode` is bounded by the four-entry fault table.
+**Cost.** Per frame, `J1939Stack::on_frame` performs one PGN extraction, a two-entry scan, and one dispatch or a seven-byte copy. A complete transfer of \(N\) packets copies at most seven bytes per packet, \(N\) times; there is no sorting, search, or allocation. `AddressClaimer` handles each event with a fixed sequence of comparisons, and `DmMessage::decode` scans at most four fault entries.
 
 **MISRA C++:2023 rationale.** Every narrowing conversion is explicit: `static_cast<u8>` at the sequence boundary, `static_cast<u16>` for offset arithmetic, and `static_cast<u32>` before the shifts that build identifiers and extract fields. There is no pointer arithmetic beyond indexing fixed arrays, no `reinterpret_cast`, no bit-field, no exception, no RTTI, and no virtual dispatch. Constants are named (`kGlobalAddress`, `kTpBam`) rather than written as literals, and response frames are produced by `make_cts`, `make_eoma`, and `make_abort`, so the wire layout has one definition. The sizes 8, 7, 9, 240, 250, and 1785 are named. Fallible operations return `Expected` and are `[[nodiscard]]`, so an unchecked failure is a compile-time warning.
 

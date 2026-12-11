@@ -1,7 +1,7 @@
 ## Zero-Overhead C++20
 
 ::: {.chaptermeta}
-Chapter 2 of 17 · Volume I · Time \(O(1)\) per register access · Space \(O(1)\) per abstraction
+Chapter 2 of 37 · Volume I · test_ch02
 :::
 
 The PT-32 pressure transmitter is a two-wire 4–20 mA sensor node built on an
@@ -35,7 +35,8 @@ By the end of this chapter the reader can:
    whose object has no data members, and whose access compiles to one load or
    store.
 4. Construct a sorted table with a `consteval` factory, reject an unsorted table
-   at compile time, and search it in \(O(\log N)\).
+   at compile time, and search it in at most \(\lceil \log_2 N \rceil\)
+   comparisons.
 5. Use aligned static storage, placement new, explicit destruction, `std::array`,
    and `std::span` without allocating, without RTTI, and without registering a
    static destructor.
@@ -157,8 +158,9 @@ audit in Lab 3 is the rest of the proof.
 The compiler may always emit less code than the source suggests. The claim is
 not that it optimizes everything; it is that the abstraction adds no work the C
 version would not also do. A `PolicyRegister` access is one load or store
-because the hardware requires it. A `ConstexprTable` lookup is \(O(\log N)\)
-because a sorted table cannot be searched faster by comparison. The claim is
+because the hardware requires it. A `ConstexprTable` lookup costs at most
+\(\lceil \log_2 N \rceil\) comparisons, because a sorted table cannot be searched
+faster by comparison. The claim is
 falsifiable: the object code contains the instruction or it does not.
 :::
 
@@ -556,10 +558,12 @@ a full-width write.
 ### Implementation — Verified C++20
 
 The implementation is one header, `hal/ch02_mmio_patterns.hpp`, and the host
-test. The listing is the compiled file, not a transcription.
+test. Four mechanisms carry the chapter: an empty policy register, a folded
+register map, a compile-time table, and an explicitly managed buffer. The
+listings show the part of each that a reviewer must be able to audit.
 
 ```cpp
-@@INCLUDE:code/include/hal/ch02_mmio_patterns.hpp@@
+@@EXCERPT:code/include/hal/ch02_mmio_patterns.hpp:130:193@@
 ```
 
 The header states the deviations a MISRA reviewer will ask about. Placement new
@@ -588,19 +592,26 @@ lower-bound primitive; `find()` returns `nullptr` when absent, and `contains()`
 reports presence without a pointer comparison. `view()` returns a
 `std::span<const T>` over the storage.
 
+```cpp
+@@EXCERPT:code/include/hal/ch02_mmio_patterns.hpp:206:246@@
+```
+
 `PlacementBuffer` has an aligned byte array and a pointer. `emplace()` destroys
 any live object, constructs the new one, and returns a reference; `destroy()` is
 idempotent. The destructor is trivial: at static scope the buffer does not own
 the destruction of a live `T`.
 
+```cpp
+@@EXCERPT:code/include/hal/ch02_mmio_patterns.hpp:295:336@@
+```
+
 The host test substitutes a fake register with the same static surface and
 counters for reads and writes. A duplicated access or an accidental
-read-modify-write is visible in the counters. The test also checks compile-time
-addresses, the empty policy view, the `[[no_unique_address]]` pair, table
-indices, buffer alignment, and construction/destruction counts.
+read-modify-write is visible in the counters. The excerpt is the one-access
+proof: a read increments exactly one counter and a write exactly one counter.
 
 ```cpp
-@@INCLUDE:code/tests/test_ch02.cpp@@
+@@EXCERPT:code/tests/test_ch02.cpp:193:217@@
 ```
 
 The verification command is:
@@ -630,17 +641,17 @@ The footprint follows from the member sizes:
 | `PlacementBuffer<Probe>` | 16 B | 8 B storage, 4 B pointer, 4 B padding |
 | `std::span<const T>` | 8 B | pointer and length |
 
-The time complexity is equally explicit:
+The cost is equally explicit:
 
-| Operation | Complexity | Work |
+| Operation | Worst case | Work |
 | :-------- | :--------- | :--- |
-| `PolicyRegister::read` / `write` | \(O(1)\) | one register load or store |
-| `RegisterMap::address` | \(O(1)\) compile time | constant folding; no runtime code |
-| `ConstexprTable::find_index` | \(O(\log N)\) | lower-bound comparisons |
-| `ConstexprTable::contains` | \(O(\log N)\) | index comparison, no pointer |
-| `PlacementBuffer::emplace` | \(O(1)\) | one constructor plus one destructor if live |
-| `PlacementBuffer::destroy` | \(O(1)\) | one destructor and one pointer clear |
-| `PlacementBuffer::get` | \(O(1)\) | one pointer load |
+| `PolicyRegister::read` / `write` | one register load or store | one instruction |
+| `RegisterMap::address` | constant folding | no runtime code |
+| `ConstexprTable::find_index` | \(\lceil \log_2 N \rceil\) comparisons | lower-bound search |
+| `ConstexprTable::contains` | one index comparison | no pointer arithmetic |
+| `PlacementBuffer::emplace` | one constructor | plus one destructor if live |
+| `PlacementBuffer::destroy` | one destructor | and one pointer clear |
+| `PlacementBuffer::get` | one pointer load | no bounds scan |
 
 MISRA C++:2023 rationale for the header:
 

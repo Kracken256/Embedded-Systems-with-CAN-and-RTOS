@@ -26,6 +26,30 @@
 
 #include "boot/ch17_isotp_bootloader.hpp"
 
+#include "serial/ch18_uart_rs485.hpp"
+#include "serial/ch19_modbus.hpp"
+#include "serial/ch20_spi_qspi.hpp"
+#include "serial/ch21_i2c_i3c.hpp"
+#include "serial/ch22_onewire_lin_sent.hpp"
+
+#include "fieldbus/ch23_profibus.hpp"
+#include "fieldbus/ch24_devicenet.hpp"
+#include "fieldbus/ch25_hart.hpp"
+#include "fieldbus/ch26_bacnet_mstp.hpp"
+#include "fieldbus/ch27_isobus.hpp"
+
+#include "eth/ch28_mac_ptp.hpp"
+#include "eth/ch29_ethercat.hpp"
+#include "eth/ch30_profinet.hpp"
+#include "eth/ch31_ethernet_ip.hpp"
+#include "eth/ch32_tsn_opcua.hpp"
+
+#include "auto_net/ch33_flexray.hpp"
+#include "auto_net/ch34_someip_doip.hpp"
+#include "safety/ch35_black_channel.hpp"
+#include "wireless/ch36_ble_lora.hpp"
+#include "eth/ch37_protocol_gateway.hpp"
+
 #include "test_support.hpp"
 
 int main() {

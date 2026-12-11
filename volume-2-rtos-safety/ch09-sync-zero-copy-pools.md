@@ -1,7 +1,7 @@
 ## Synchronization, Zero-Copy Pools
 
 ::: {.chaptermeta}
-Chapter 9 of 17 · Volume II · Time O(1) per handoff · Space O(1) per buffer
+Chapter 9 of 37 · Volume II · test_ch09
 :::
 
 At 02:14 a battery-management unit on a test bench stopped tripping. The protection task, the highest-priority task in the system, was still running: its trace showed the same loop, ten thousand times a second, waking from a doorbell, finding no sample, and waking again. The ADC interrupt was also running, filling a block and signalling the doorbell every hundred microseconds. Between them, not one sample reached the overcurrent check. The pack stayed connected through a 300 A load step, the logger that kicks the watchdog never ran, and the MCU reset every 240 ms. The defect was not in the ADC, the scheduler, or the watchdog. The producer had published a buffer that the consumer had already returned, and the pool had handed the same buffer to two owners.
@@ -283,16 +283,44 @@ Publication is a release head store; observation is an acquire head load. On ARM
 
 ### Implementation — Verified C++20
 
-The header is self-contained and defines the three reserved types plus the handle, token, and error enums. It does not redefine `StaticQueue`, `Scheduler`, `TaskControlBlock`, or any `hal/sync.hpp` primitive. Every fallible operation returns `Expected<T, E>`; nothing throws, allocates, or returns a sentinel that overlaps the domain. The pool and ring are templates over a compile-time capacity, and the mutex's wait chain is a fixed array, so the chapter has static storage.
+The header is self-contained and defines the three reserved types plus the
+handle, token, and error enums. Every fallible operation returns
+`Expected<T, E>`; nothing throws, allocates, or returns a sentinel that
+overlaps the domain.
+
+`acquire()` pops an intrusive free-list head and returns a handle carrying the
+slot generation. `release()` re-checks the state before it mutates: a queued
+block cannot be returned to the free list behind the consumer's back, and a
+stale generation is refused rather than aliased.
 
 ```cpp
-@@INCLUDE:code/include/rtos/ch09_zero_copy_pool.hpp@@
+@@EXCERPT:code/include/rtos/ch09_zero_copy_pool.hpp:169:208@@
 ```
 
-The host test is the executable form of the invariant. It checks the handle layout, exhaustion as a value, double return and generation wrap, the queue's duplicate and full rejections, queued ownership, FIFO order, zero-copy address stability, priority boost and restore, the bounded wait chain, and the lost wakeup in both directions.
+`push()` tests the full condition, claims the duplicate bitmap bit with one
+`fetch_or`, and only then transfers ownership in the pool. A failed transfer
+rolls the bit back. `pop()` releases the slot after the handle leaves the ring
+and returns the block to the checked-out state. The ring copies four bytes, not
+sixty-four.
 
 ```cpp
-@@INCLUDE:code/tests/test_ch09.cpp@@
+@@EXCERPT:code/include/rtos/ch09_zero_copy_pool.hpp:384:435@@
+```
+
+`WaitToken` is one atomic word. `signal()` is a release store, and
+`try_consume()` is an acquire exchange that succeeds exactly once per signal.
+
+```cpp
+@@EXCERPT:code/include/rtos/ch09_zero_copy_pool.hpp:476:497@@
+```
+
+The test excerpt is the lost wakeup the latch prevents: the producer signals
+before it publishes, the consumer consumes the token and re-checks an empty
+queue, and the block published afterwards has no pending signal. The
+`lost_wakeup` helper detects the sleeping consumer holding no token.
+
+```cpp
+@@EXCERPT:code/tests/test_ch09.cpp:513:546@@
 ```
 
 The verification command is:
@@ -320,7 +348,7 @@ The footprint on the Cortex-M ABI follows from the fixed arrays and the 32-bit h
 | `PriorityMutex` | 20 B | owner, base, effective, waiter count, 8 waiters |
 | `BlockHandle` | 4 B | valid bit, generation, index |
 
-Every operation is constant time. `acquire()`, `release()`, `transfer_to_queue()`, and `transfer_from_queue()` touch a fixed number of links and counters; `push()` and `pop()` touch one slot and one bitmap word; `lock()` and `unlock()` scan at most `kMaxWaiters` entries, so the operation is \(O(1)\) in the number of tasks but \(O(8)\) in the constant. An unbounded waiter array would make the scan \(O(W)\), and the chapter would need a different data structure.
+Cost is fixed per operation. `acquire()`, `release()`, `transfer_to_queue()`, and `transfer_from_queue()` update a fixed number of fields; `push()` and `pop()` touch one slot and one bitmap word; `lock()` and `unlock()` scan at most `kMaxWaiters` entries, eight on this build.
 
 MISRA C++:2023 rationale for the header:
 
@@ -335,7 +363,7 @@ MISRA C++:2023 rationale for the header:
 - `Expected` is trivially copyable and safe in interrupt context;
 - the power-of-two ring depth and the 4096-block index bound are compile-time assertions.
 
-::: {.complexity title="Handoff budget at 10 kHz"}
+::: {.budget title="Handoff budget at 10 kHz"}
 A 64-byte block handed off by handle moves 4 bytes through the ring instead of 64, a 16-fold reduction: 40 kB/s instead of 640 kB/s at 10 kHz. The pool's critical section is about 12 cycles or 0.07 microseconds at 170 MHz; the release/acquire pair adds two `DMB` operations. The ring never masks interrupts, so interrupt latency does not grow with the sample rate. The mutex scan is bounded at eight waiters, and nothing allocates.
 :::
 

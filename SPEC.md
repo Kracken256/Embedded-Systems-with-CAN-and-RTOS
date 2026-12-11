@@ -24,20 +24,26 @@ Changes to a locked name require, in one change set:
 | Edition | First Edition, 2026 |
 | Interior | 8 × 10 in, 10 pt body, white paper |
 | Language | C++20, freestanding subset |
-| Volumes | I Bare Metal Foundations, II RTOS Safety, III CAN Protocols |
-| Chapters | 17, numbered continuously across the volumes |
-| Appendices | A Cortex-M registers, B STM32 FDCAN map, C solutions manual |
+| Volumes | I Bare Metal Foundations, II RTOS Safety, III CAN Protocols, IV Board-Level Serial, V Industrial Fieldbuses, VI Industrial Ethernet & TSN, VII Automotive, Safety & Wireless |
+| Chapters | 37, numbered continuously across the volumes |
+| Appendices | A Cortex-M registers, B STM32 FDCAN map, C solutions manual, D protocol comparison matrix |
 
 Volume ranges are immutable: Volume I is Chapters 1–6, Volume II is Chapters
-7–10, Volume III is Chapters 11–17. There are no sub-parts inside a volume. A
-chapter is self-contained but assumes the vocabulary of the preceding volume.
+7–10, Volume III is Chapters 11–17, Volume IV is Chapters 18–22, Volume V is
+Chapters 23–27, Volume VI is Chapters 28–32, and Volume VII is Chapters 33–37.
+There are no sub-parts inside a volume. A chapter is self-contained but
+assumes the vocabulary of the preceding volume.
 
 The series teaches a single continuous engineering path: reset and memory
 layout, deterministic C++20, exception and DMA ordering, timer and control
 loops, watchdog supervision, a fixed-priority kernel, the scheduling
 mathematics that proves its deadlines, industrial functional-safety practice,
 the CAN physical layer, the M_CAN/FDCAN controller, fault confinement,
-serialization, SAE J1939, CANopen CiA 301, and a secure ISO-TP bootloader.
+serialization, SAE J1939, CANopen CiA 301, a secure ISO-TP bootloader, the
+board-level asynchronous/synchronous serial families, industrial fieldbuses
+(IEC 61158 and its application profiles), deterministic Industrial Ethernet
+and TSN, automotive Ethernet and functional safety, and the deterministic
+industrial wireless trade-off.
 
 ## 2. Target hardware baseline
 
@@ -100,7 +106,18 @@ embedded::proto::j1939    PGN, NAME, address claim, transport protocol
 embedded::proto::canopen  object dictionary, NMT, PDO, SDO
 embedded::proto::isotp    ISO 15765-2 segmentation and reassembly
 embedded::boot            linker handoff, startup, image and dual-bank manager
-```
+embedded::hal::serial     baud-rate solver, UART/RS-485, SPI, I2C/I3C, 1-Wire/LIN
+embedded::hal::eth        Ethernet MAC/PHY, descriptor rings, PTP clock servo
+embedded::proto::modbus   Modbus RTU/TCP state machine, CRC-16/IBM
+embedded::proto::fieldbus PROFIBUS, DeviceNet/CIP, HART, BACnet MS/TP, ISO 11783
+embedded::proto::ethercat EtherCAT datagrams, FMMU, sync managers, CoE/FoE
+embedded::proto::profinet PROFINET IO RT/IRT frames, MRP, acyclic records
+embedded::proto::ethernet_ip EtherNet/IP encapsulation, CIP class 0/1/3
+embedded::proto::tsn       gPTP, 802.1Qbv shaper, 802.1Qbu preemption, OPC UA
+embedded::proto::auto_net FlexRay TDMA, SOME/IP, DoIP
+embedded::safety::black_channel black-channel frames, SIL 3 validator, watchdog
+embedded::proto::wireless BLE connection intervals, LoRaWAN chirp and MAC
+embedded::proto::gateway multi-protocol routing, gateway matrix, latency budget
 
 Dependencies point downward:
 
@@ -110,6 +127,16 @@ proto::canopen├─> can ─> hal
 proto::isotp ─┤
 boot ─────────┘
 rtos ───────────> hal
+proto::modbus ────────> hal::serial ─> hal
+proto::fieldbus ──────> hal::serial ─> hal
+proto::ethercat ─┐
+proto::profinet ─┤
+proto::ethernet_ip├─> hal::eth ─> hal
+proto::tsn ──────┤
+proto::gateway ──┘
+proto::auto_net ──────> hal::eth ─> hal
+proto::wireless ──────> hal ─> hal
+safety::black_channel ─> hal
 ```
 
 Rules:
@@ -119,8 +146,11 @@ Rules:
   `embedded::proto`.
 - `embedded::boot` may use `embedded::hal` and the ISO-TP engine; it must not
   depend on a particular scheduler.
-- A namespace is at most two levels below `embedded` (`embedded::proto::j1939`
-  is the deepest permitted form). No public header defines a namespace alias.
+- A namespace is at most two levels below `embedded` for Volumes I–III. For
+  Volumes IV–VII a namespace is at most three levels below `embedded`
+  (`embedded::hal::serial` and `embedded::proto::fieldbus` are the deepest
+  permitted forms); the extra level keeps the board-level HAL apart from the
+  protocol state machines. No public header defines a namespace alias.
 - Free functions are `snake_case`; types are `PascalCase`; constants are
   `kPascalCase`; private data members end in `_` only in classes with behaviour.
 - No macro is introduced except `#pragma once`, include guards for generated
@@ -282,8 +312,8 @@ The reset handler must have interrupts masked before calling `run()`. `run()`
 validates the complete descriptor before touching memory, disables interrupts
 again defensively, copies `.data` and the vector table, clears `.bss`, publishes
 `VTOR`, enables the FPU, runs the `.init_array` constructors, and only then
-opens the interrupt gate. The function is `O(N)` in the bytes copied or cleared
-and `O(1)` in auxiliary storage.
+opens the interrupt gate. The function touches each copied or cleared word once
+and uses a fixed number of words of auxiliary storage.
 
 `ImageHeader` and `DualBankManager` are defined in `boot/` when Chapter 17 is
 written. `IsoTpEngine` names the concrete ISO-TP engine owned by the bootloader;
@@ -437,7 +467,8 @@ Rules:
 - Memory maps are byte-addressed; a gap is marked `reserved`, not left blank.
 - State machines label every edge with `event / action`. A state with no exit is
   a fault.
-- Complexity is stated per operation, with the input that drives `N`.
+- Worst-case cost is stated per operation as a bounded count: bytes,
+  iterations, or cycles.
 - Numerical examples state the clock, the prescaler, and the rounding rule.
 
 ## 12. Manuscript structure
@@ -446,7 +477,7 @@ Every chapter is 3,500–5,500 words of body prose, excluding code listings and
 tables, and uses this order:
 
 1. `## Chapter title`
-2. `.chaptermeta` line: chapter number, volume, time, space.
+2. `.chaptermeta` line: chapter number, volume, and the host test.
 3. Hook and `.designcard` or `.patterncard` core invariant.
 4. **Learning Objectives**: 4–6 concrete outcomes.
 5. `### The Problem`, with a named industrial failure.
@@ -456,7 +487,7 @@ tables, and uses this order:
 8. `### Mathematical Derivation`, step-by-step LaTeX plus the variable table.
 9. `### Pattern Recognition`, a cue → mechanism table.
 10. `### Implementation`, verified C++20 from `code/include` with footprint,
-    complexity, and MISRA rationale.
+    worst-case cost, and MISRA rationale.
 11. `### Lab 1 — Guided`, `### Lab 2 — Independent`, `### Lab 3 — Challenge`.
 12. `### Common Pitfalls`, 3–4 `.pitfall` callouts with root cause and fix.
 13. `### Chapter Summary` and `### Exercises`, exactly five rigorous problems.
@@ -551,9 +582,157 @@ orchestrator and made once, with a full rebuild.
 | `proto/canopen_types.hpp` | `OdEntry`, `NmtState`, `PdoMapping`, `NmtCommand` |
 | `proto/isotp.hpp`, `boot/isotp_types.hpp` | PCI types, `FlowStatus`, `FlowControl`, `st_min_microseconds` |
 | `boot/linker.hpp`, `boot/startup.hpp` | boot regions, hooks, `run()` |
+| `serial/serial_types.hpp` | `SerialError`, `Parity`, `Duplex`, `RxState`, `SerialConfig`, `baud_rate_in_range` |
+| `eth/eth_types.hpp` | `EthError`, `EtherType`, `PhyMode`, `ClockSelect`, `MacAddress`, `VlanTag` |
+| `safety/black_channel_types.hpp` | `SafetyState`, `FaultClass`, `SilLevel`, `CrcSpec`, SIL CRC constants |
+| `fieldbus/fieldbus_types.hpp` | one `FieldbusError` for `embedded::proto::fieldbus` (Chapters 23–27) |
+| `auto_net/auto_net_types.hpp` | one `AutoNetError` for `embedded::proto::auto_net` (Chapters 33–34) |
 
 A chapter header is self-contained: it compiles when it is the only project
 header included, it includes every dependency it uses, and it adds no global
 state other than `inline constexpr` constants. A Phase 3 translation unit
 includes every chapter header at once; a duplicate definition is a release
 blocker, not a warning.
+
+## 16. Volumes IV–VII namespace and error contract
+
+The new volumes keep the dependency rule of §3 and add one namespace level.
+Each namespace has one owning volume, one error type, and one reserved primary
+symbol set. A chapter header may add helpers, but a reserved name below is
+defined by exactly one header.
+
+| Namespace | Chapters | Reserved types | Error type |
+|:--|:--|:--|:--|
+| `embedded::hal::serial` | 18, 20, 21, 22 | `UartDriver`, `Rs485Transceiver`, `SpiMasterDma`, `I2cController`, `I3cBus`, `SentDecoder` | `SerialError` (`serial/serial_types.hpp`) |
+| `embedded::proto::modbus` | 19 | `ModbusRtuEngine`, `ModbusTcpFrame`, `Crc16Ibm` | `ModbusError` |
+| `embedded::proto::fieldbus` | 23–27 | `ProfibusFdl`, `DeviceNetCip`, `HartModem`, `BacnetMstp`, `IsobusVtClient` | `FieldbusError` |
+| `embedded::hal::eth` | 28 | `EthMacDma`, `DescriptorRing<N>`, `PtpClock`, `PtpPiServo` | `EthError` (`eth/eth_types.hpp`) |
+| `embedded::proto::ethercat` | 29 | `EcatSlaveController`, `FmmuConfig`, `SyncManager`, `CoeObjectDict` | `EthercatError` |
+| `embedded::proto::profinet` | 30 | `ProfinetRtFrame`, `MrpClient` | `ProfinetError` |
+| `embedded::proto::ethernet_ip` | 31 | `EthernetIpEngine`, `CipSession` | `EthernetIpError` |
+| `embedded::proto::tsn` | 32 | `GptpClock`, `TimeAwareShaper`, `OpcUaUadpPublisher` | `TsError` |
+| `embedded::proto::auto_net` | 33, 34 | `FlexRayController`, `SomeIpHeader`, `DoIpEngine` | `AutoNetError` |
+| `embedded::safety::black_channel` | 35 | `BlackChannelFrame`, `Sil3Validator`, `FailsafeWatchdog` | `BlackChannelError` (`safety/black_channel_types.hpp`) |
+| `embedded::proto::wireless` | 36 | `BleLinkScheduler`, `LoRaWanMac` | `WirelessError` |
+| `embedded::proto::gateway` | 37 | `ProtocolGateway`, `GatewayMatrix` | `GatewayError` |
+
+Rules:
+
+- An error enum is `enum class <Name>Error : u8`, ordered by the stage that
+  rejected the request, not by severity. `none = 0` is always the healthy value.
+- A fallible operation returns `embedded::Expected<T, <Name>Error>`; it does
+  not throw, set a global, or return an overlapping sentinel.
+- A public type whose name is not in the table is prefixed with its protocol
+  (`ProfibusTiming`, not `Timing`); a helper is `snake_case` and lives in the
+  same namespace.
+- `serial/serial_types.hpp`, `eth/eth_types.hpp`,
+  `safety/black_channel_types.hpp`, `fieldbus/fieldbus_types.hpp`, and
+  `auto_net/auto_net_types.hpp` are shared base headers. A chapter includes
+  them and does not edit them.
+- No chapter header includes a header of another chapter. Shared behaviour is
+  copied as a small helper or promoted to a base header by the orchestrator.
+
+## 17. Chapter implementation registry, Volumes IV–VII
+
+| Ch | Chapter file | Header | Host test | Primary symbols | Solutions |
+|:--|:--|:--|:--|:--|:--|
+| 18 | `volume-4-board-level-serial/ch18-uart-rs485-framing.md` | `serial/ch18_uart_rs485.hpp` | `test_ch18` | `UartDriver`, `Rs485Transceiver`, `BaudRateSolution` | `sol-ch18.md` |
+| 19 | `volume-4-board-level-serial/ch19-modbus-rtu-ascii-tcp.md` | `serial/ch19_modbus.hpp` | `test_ch19` | `ModbusRtuEngine`, `ModbusTcpFrame`, `Crc16Ibm` | `sol-ch19.md` |
+| 20 | `volume-4-board-level-serial/ch20-spi-qspi-dma.md` | `serial/ch20_spi_qspi.hpp` | `test_ch20` | `SpiMasterDma`, `SpiTiming`, `QspiMap` | `sol-ch20.md` |
+| 21 | `volume-4-board-level-serial/ch21-i2c-smbus-i3c.md` | `serial/ch21_i2c_i3c.hpp` | `test_ch21` | `I2cController`, `I3cBus`, `SMBusTimeout` | `sol-ch21.md` |
+| 22 | `volume-4-board-level-serial/ch22-onewire-lin-sent.md` | `serial/ch22_onewire_lin_sent.hpp` | `test_ch22` | `SentDecoder`, `OneWireSearch`, `LinSchedule` | `sol-ch22.md` |
+| 23 | `volume-5-industrial-fieldbuses/ch23-profibus-dp-pa.md` | `fieldbus/ch23_profibus.hpp` | `test_ch23` | `ProfibusFdl`, `ProfibusTokenRing`, `MbpSafety` | `sol-ch23.md` |
+| 24 | `volume-5-industrial-fieldbuses/ch24-devicenet-can-cip.md` | `fieldbus/ch24_devicenet.hpp` | `test_ch24` | `DeviceNetCip`, `MacIdClaim`, `CipMessage` | `sol-ch24.md` |
+| 25 | `volume-5-industrial-fieldbuses/ch25-hart-field-comm.md` | `fieldbus/ch25_hart.hpp` | `test_ch25` | `HartModem`, `Bell202Fsk`, `HartBurstMode` | `sol-ch25.md` |
+| 26 | `volume-5-industrial-fieldbuses/ch26-bacnet-mstp-lonworks.md` | `fieldbus/ch26_bacnet_mstp.hpp` | `test_ch26` | `BacnetMstp`, `ApduTag`, `LonTalkCsma` | `sol-ch26.md` |
+| 27 | `volume-5-industrial-fieldbuses/ch27-iso11783-isobus.md` | `fieldbus/ch27_isobus.hpp` | `test_ch27` | `IsobusVtClient`, `TaskController`, `EtpSession` | `sol-ch27.md` |
+| 28 | `volume-6-industrial-ethernet/ch28-ethernet-mac-phy-ptp.md` | `eth/ch28_mac_ptp.hpp` | `test_ch28` | `EthMacDma`, `DescriptorRing<N>`, `PtpClock`, `PtpPiServo` | `sol-ch28.md` |
+| 29 | `volume-6-industrial-ethernet/ch29-ethercat-internals.md` | `eth/ch29_ethercat.hpp` | `test_ch29` | `EcatSlaveController`, `FmmuConfig`, `SyncManager`, `CoeObjectDict` | `sol-ch29.md` |
+| 30 | `volume-6-industrial-ethernet/ch30-profinet-rt-irt.md` | `eth/ch30_profinet.hpp` | `test_ch30` | `ProfinetRtFrame`, `MrpClient`, `FramePacking` | `sol-ch30.md` |
+| 31 | `volume-6-industrial-ethernet/ch31-ethernet-ip-cip-sync.md` | `eth/ch31_ethernet_ip.hpp` | `test_ch31` | `EthernetIpEngine`, `CipSession`, `EncapsulationHeader` | `sol-ch31.md` |
+| 32 | `volume-6-industrial-ethernet/ch32-tsn-opcua-pubsub.md` | `eth/ch32_tsn_opcua.hpp` | `test_ch32` | `GptpClock`, `TimeAwareShaper`, `OpcUaUadpPublisher` | `sol-ch32.md` |
+| 33 | `volume-7-automotive-safety-wireless/ch33-flexray-tdma-bus.md` | `auto_net/ch33_flexray.hpp` | `test_ch33` | `FlexRayController`, `MacroTick`, `PocState` | `sol-ch33.md` |
+| 34 | `volume-7-automotive-safety-wireless/ch34-automotive-ethernet-someip.md` | `auto_net/ch34_someip_doip.hpp` | `test_ch34` | `SomeIpHeader`, `DoIpEngine`, `Pam3Echo` | `sol-ch34.md` |
+| 35 | `volume-7-automotive-safety-wireless/ch35-black-channel-safety.md` | `safety/ch35_black_channel.hpp` | `test_ch35` | `BlackChannelFrame`, `Sil3Validator`, `FailsafeWatchdog` | `sol-ch35.md` |
+| 36 | `volume-7-automotive-safety-wireless/ch36-industrial-wireless-ble-lora.md` | `wireless/ch36_ble_lora.hpp` | `test_ch36` | `BleLinkScheduler`, `LoRaWanMac`, `LinkBudget` | `sol-ch36.md` |
+| 37 | `volume-7-automotive-safety-wireless/ch37-protocol-gateways-digital-twin.md` | `eth/ch37_protocol_gateway.hpp` | `test_ch37` | `ProtocolGateway`, `GatewayMatrix`, `LatencyBudget` | `sol-ch37.md` |
+
+The header path is relative to `code/include`; the test path is
+`code/tests/test_chNN.cpp`. The test includes the chapter header and
+`test_support.hpp`, uses `CHECK(...)`, and returns
+`embedded::test::finish("test_chNN")`.
+
+## 18. Mathematical notation for Volumes IV–VII
+
+The symbols below extend §11. They have one meaning throughout the new
+volumes. A chapter may introduce a local symbol, but it must list the symbol in
+the chapter variable table and must not reuse a locked symbol for a different
+quantity.
+
+| Symbol | Meaning | Unit |
+|:--|:--|:--|
+| \(f_{\text{baud}}\) | baud rate | bit/s |
+| \(N_{\text{OS}}\) | oversampling ratio | 1 |
+| \(P_{\text{baud}}\) | baud-rate prescaler | 1 |
+| \(t_{\text{frame}}\) | time on the wire for one serial frame | s |
+| \(T_{\text{DE}}\) | RS-485 driver-enable time | s |
+| \(T_{\text{RE}}\) | RS-485 receiver-enable time | s |
+| \(t_{3.5}\) | Modbus RTU silent interval, 3.5 characters | s |
+| \(t_{1.5}\) | Modbus RTU inter-character interval, 1.5 characters | s |
+| \(\text{CRC}_{16}\) | Modbus CRC-16/IBM polynomial value | 1 |
+| \(T_{\text{setup}}\) | SPI data setup margin | s |
+| \(T_{\text{hold}}\) | SPI data hold margin | s |
+| \(R_{\min}, R_{\max}\) | I2C pull-up resistor bounds | Ω |
+| \(C_b\) | I2C bus capacitance | F |
+| \(t_r\) | open-drain rise time | s |
+| \(T_{\text{SLOT}}\) | PROFIBUS slot time | s |
+| \(T_{\text{SDR}}\) | PROFIBUS station delay responder | s |
+| \(T_{\text{TR}}\) | PROFIBUS token rotation time | s |
+| \(T_{\text{cycle}}\) | fieldbus cycle time | s |
+| \(\Delta_{\text{PTP}}\) | PTP path delay asymmetry | s |
+| \(K_p, K_i\) | PI servo proportional and integral gains | 1 |
+| \(N_{\text{ring}}\) | DMA descriptor-ring capacity | descriptors |
+| \(T_{\text{on-air}}\) | wireless time-on-air for one frame | s |
+| \(\text{SF}\) | LoRa spreading factor | 1 |
+| \(N_{\text{chirp}}\) | number of chirps in a LoRa symbol | 1 |
+| \(P_{\text{TX}}\) | transmit power | dBm |
+| \(L_{\text{path}}\) | link-budget path loss | dB |
+| \(p_{\text{SIL}}\) | residual error probability of a SIL claim | 1 |
+| \(\lambda_{\text{msg}}\) | message rate | 1/s |
+
+Rules:
+
+- Every displayed derivation uses `$$ ... $$` and is followed immediately by a
+  variable and unit table. An equation without its symbols is incomplete.
+- Units are SI (`ms`, `µs`, `bit/s`, `Ω`, `V`, `F`, `dBm`, `KiB`); a
+  dimensionless ratio is marked `1`.
+- Timing diagrams label the frame start, the sample point (with `▼`), and the
+  propagation direction. A state machine labels every edge `event / action`.
+- Register maps are Markdown tables with columns: bits, field, reset, access,
+  description. Memory maps are byte-addressed; a gap is `reserved`.
+- Worst-case cost is stated per operation as a bounded count.
+- A numerical example states the clock, the prescaler, and the rounding rule.
+
+## 19. Parallel authoring contract for Volumes IV–VII
+
+Chapters 18–37, the volume openers, and Appendix D are authored in parallel.
+Each task owns exactly four paths:
+
+1. one chapter Markdown file (or one front-matter/appendix file);
+2. one header under `code/include/` from the registry in §17;
+3. one host test `code/tests/test_chNN.cpp`;
+4. one staging solution file `appendices/solutions/sol-chNN.md`.
+
+A task does not edit `SPEC.md`, `AGENTS.md`, `Makefile`, `code/CMakeLists.txt`,
+`code/tests/CMakeLists.txt`, `book/contents.txt`, the scaffold generator, or a
+shared base header in §15/§16. A task that needs a shared change reports it; the
+orchestrator makes the change once and rebuilds everything.
+
+A chapter is finished only when the normative command in §13 prints
+`test_chNN: ok`, the `.draftnote` block is gone, five worked solutions exist,
+and `scripts/check_listings.py` verifies every production listing as either a
+whole compiled file (`@@INCLUDE:`) or an exact 1-based line range from one
+(`@@EXCERPT:path:first:last@@`). The implementation section is curated: three to
+six header excerpts that carry the mechanism and one to five test excerpts that
+prove the invariant, not a reproduction of the complete files. A whole-file
+include is reserved for a short artifact such as a linker script.

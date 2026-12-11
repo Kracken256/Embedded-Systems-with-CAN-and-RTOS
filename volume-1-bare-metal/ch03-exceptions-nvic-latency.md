@@ -1,7 +1,7 @@
 ## Exceptions, NVIC Latency
 
 ::: {.chaptermeta}
-Chapter 3 of 17 · Volume I · Time \(O(1)\) entry, \(O(N)\) nested · Space \(O(1)\) frame
+Chapter 3 of 37 · Volume I · test_ch03
 :::
 
 ::: {.designcard title="Core invariant"}
@@ -536,37 +536,50 @@ extended frame's base.
 ### Implementation — Verified C++20
 
 The header separates the architectural facts from the behavioural model. `Nvic`
-is a compile-time register map with no pointer dereference. `NvicModel` has one
-pending bit and one active bit per line, exactly like the hardware, and reproduces
-the starvation when two lines share a group. `ExceptionFrame` decodes the eight
-basic words from the stack pointer and `EXC_RETURN`; `FaultDecoder` turns `CFSR`,
-`HFSR`, `MMFAR`, and `BFAR` into a small report without allocating or printing;
-`IrqGuard` is the `BASEPRI` threshold guard described above.
+is a compile-time register map with no pointer dereference. The listings below
+are the four mechanisms the chapter reasons about: the selection rule, the
+stacked-frame decode, the fault classifier, and the `BASEPRI` guard.
 
-`PriorityGroup` is a scoped enumeration with a `u8` underlying type. A scoped
-enumeration cannot carry member functions, so `group_bits`, `sub_bits`, and
-`preemption_levels` are `constexpr` free functions over it. This is a language
-constraint, not a compromise: the functions are usable in `static_assert`, where
-the partition belongs.
+The model's selection rule rejects a candidate that is disabled, not pending, or
+already active, and rejects a candidate whose group priority is greater than or
+equal to the current execution priority, so a same-group exception cannot
+preempt even with a lower subpriority. The ascending loop makes the lowest IRQ
+number win the final tie.
 
 ```cpp
-@@INCLUDE:code/include/hal/ch03_nvic_fault.hpp@@
+@@EXCERPT:code/include/hal/ch03_nvic_fault.hpp:281:313@@
 ```
 
-The model's selection rule is the one that matters for latency. It rejects a
-candidate that is disabled, not pending, or already active, and it rejects a
-candidate whose group priority is greater than or equal to the current execution
-priority, so a same-group exception cannot preempt even with a lower subpriority.
-Among the rest it selects the lowest group, then the lowest subpriority, then the
-lowest IRQ number; the loop is ascending, so the first candidate wins the tie.
-
-The host test is the executable form of the chapter's invariants. It checks the
-grouping partition for all eight encodings, the priority selection rules, the
-tail-chain and late-arrival bookkeeping, the standard and extended frame
-offsets, the fault classifications, and the nesting behavior of `IrqGuard`.
+`frame_from_stack()` reads `EXC_RETURN` bits 2 and 4, then copies the eight
+basic words from the correct offset. It never assumes the frame starts at the
+handler's stack pointer.
 
 ```cpp
-@@INCLUDE:code/tests/test_ch03.cpp@@
+@@EXCERPT:code/include/hal/ch03_nvic_fault.hpp:345:380@@
+```
+
+`decode()` partitions `CFSR` into MMF SR, BFSR, and UFSR, applies the valid bits
+to the fault-address selection, and resolves overlapping causes in a fixed
+priority order. It returns a value; it does not print, allocate, or return.
+
+```cpp
+@@EXCERPT:code/include/hal/ch03_nvic_fault.hpp:446:489@@
+```
+
+`IrqGuard` saves both `PRIMASK` and `BASEPRI` and restores both, so a guard
+nested inside a fully masked section does not accidentally open the gate.
+`masks()` encodes the ARM comparison rule directly.
+
+```cpp
+@@EXCERPT:code/include/hal/ch03_nvic_fault.hpp:549:590@@
+```
+
+The host test's nesting case is the executable form of the guard invariant: the
+inner threshold masks only the priorities at or below it, and the outer
+threshold is restored when the inner guard ends.
+
+```cpp
+@@EXCERPT:code/tests/test_ch03.cpp:286:306@@
 ```
 
 The verification command is:
@@ -596,9 +609,8 @@ The target footprint follows from the member sizes. `Nvic` has no storage, and
 | `FaultReport` | 16 B | kind, eight flags, fault address, padding |
 | `IrqGuard` | 12 B | saved `PRIMASK`, saved `BASEPRI`, threshold |
 
-`highest_pending()` scans 240 lines in the host model, which is \(O(1)\) because
-the line count is fixed by the architecture; on the target the NVIC selects in
-combinational logic. `frame_from_stack()` decodes eight words,
+`highest_pending()` scans at most 240 lines in the host model, a count fixed by
+the architecture; on the target the NVIC selects in combinational logic. `frame_from_stack()` decodes eight words,
 `FaultDecoder::decode()` is a fixed mask sequence, and the guard is two register
 writes each way. No operation allocates or is superlinear.
 

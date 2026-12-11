@@ -67,10 +67,13 @@ because the spine width depends on it.
 
 ## Page count and trim
 
-The interior is 8 × 10 in at 10 pt on white paper. KDP's page cap depends on
-trim and paper; `scripts/kdp_interior_check.py` enforces the current limits and
-reports low-ink or margin problems. If the page count crosses the cap, adjust
-the body size in `book/config.env` rather than shrinking the margins.
+The interior is 8 × 10 in at 10 pt on white paper. The combined reference
+edition is 1,068 pages. KDP's page cap depends on trim and paper, and an 8 × 10
+white-paper paperback is capped at 828 pages, so a print edition must be split
+into the seven volumes. `scripts/kdp_interior_check.py` enforces the current
+limits and reports low-ink or margin problems; for the combined PDF it reports
+the page-count cap while confirming the trim, margins, fonts, and image
+resolution.
 
 ## Cross-compiling the code
 
@@ -102,6 +105,9 @@ by the chapter's lab.
   code block or a long identifier is the usual cause.
 - **Cover generation fails** — check Pillow and NumPy are installed; the fonts
   have fallbacks, so a font error usually means none of the candidates exist.
+- **Duplicated content in one interior** — the PDF and EPUB targets both
+  assemble `dist/book-body.md`, so do not run them concurrently; run
+  `./build.sh pdf`, then `./build.sh pdf --mode mono`, then `./build.sh epub`.
 - **`contents.txt lists a missing file`** — run
   `python3 scripts/scaffold_chapters.py` to regenerate the manifest, or restore
   the missing chapter.

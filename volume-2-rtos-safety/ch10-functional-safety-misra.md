@@ -1,7 +1,7 @@
 ## Functional Safety & MISRA
 
 ::: {.chaptermeta}
-Chapter 10 of 17 · Volume II · Time O(1) safe state · Space O(1) state
+Chapter 10 of 37 · Volume II · test_ch10
 :::
 
 ::: {.patterncard title="Core invariant"}
@@ -288,17 +288,62 @@ The fault record is 12 bytes on host and target. Timestamp and detail are natura
 
 ### Implementation — Verified C++20
 
-The header implements the mechanisms. It is self-contained, header-only, and freestanding: no exceptions, no RTTI, no virtual dispatch, no dynamic allocation, and no target peripheral. Its dependencies are `embedded/types.hpp`, `embedded/expected.hpp`, `hal/sync.hpp`, and `rtos/scheduler.hpp`.
+The header implements the mechanisms. It is self-contained, header-only, and
+freestanding: no exceptions, no RTTI, no virtual dispatch, no dynamic
+allocation, and no target peripheral. Its dependencies are
+`embedded/types.hpp`, `embedded/expected.hpp`, `hal/sync.hpp`, and
+`rtos/scheduler.hpp`.
 
-`SafetyClaim` stores a statement, a fixed array of assumption strings, and a fixed array of evidence items. The coverage mask is the OR of the evidence masks; the uncovered mask is the complement inside the assumption mask. Satisfaction requires a non-null statement and a zero uncovered mask. The arrays are bounded by `kMaxAssumptions` and `kMaxEvidence`, so the object has fixed size and no allocation.
+`SafetyClaim` stores a statement, a fixed array of assumption strings, and a
+fixed array of evidence items. The coverage mask is the OR of the evidence
+masks; the uncovered mask is the complement inside the assumption mask.
+Satisfaction requires a non-null statement and a zero uncovered mask.
 
-`SafetySupervisor` stores the required mask, window, state, advanced mask, fault bitmap, last missing mask, fault log, and counters. The transition table is a `constexpr std::array` of source, event, and target entries. `next_state` scans 14 entries, so it is O(14), which is O(1) in the sense of the book. `evaluate_window` closes the window, computes the missing mask, kicks only when the mask is zero, and records `task_stalled` otherwise. `record_fault` writes into the ring, advances the head, and saturates the count, so the newest record overwrites the oldest.
+The transition table is a `constexpr std::array` of source, event, and target.
+`next_state` scans at most 14 entries and returns `nullopt` for an event the
+ladder does not define.
 
-`MonitorCell` is the sequence lock. `begin_write` returns a guard; the constructor raises the sequence to odd, and the destructor raises it to even only if both halves were stored. A half-write leaves the sequence odd, so the next reader fails closed. `read` retries a bounded number of times; each attempt loads the sequence, checks it is even, loads the halves, fences, loads the sequence again, and accepts only when the reads are equal. A failed read leaves the output untouched.
+```cpp
+@@EXCERPT:code/include/rtos/ch10_safety_supervisor.hpp:108:134@@
+```
 
-`PlausibilityVoter` is the three-channel decision. `close` computes the absolute difference in 64 bits, so subtracting 32-bit extremes cannot overflow. `midpoint` sums in 64 bits and narrows the division to 32 bits. `median3` returns the middle value without sorting. `vote` counts votes, disagreements, and failures so the caller can log decision quality.
+`SafetySupervisor` stores the required mask, window, state, advanced mask, fault
+bitmap, last missing mask, fault log, and counters. `mark_progress` refuses an
+identifier outside `MaxTasks` or outside the required mask. `evaluate_window`
+closes the window, kicks only when `required_ & ~present` is zero, and
+otherwise records `task_stalled` and degrades. A `SafeStop` that is not
+confirmed within the next window becomes `Fault`.
 
-The host test is the executable form of the invariants. It compiles the header with the normative warning set, exercises claim, ladder, watchdog gate, fault log, voter, monitor, and critical-section nesting, and returns `test_ch10: ok` only when every check passes. It is a mutation detector: removing the sequence check in `read`, the progress gate in `evaluate_window`, or the coverage check in `mark_satisfied` each makes it fail.
+```cpp
+@@EXCERPT:code/include/rtos/ch10_safety_supervisor.hpp:544:594@@
+```
+
+`MonitorCell` is the sequence lock. `begin_write` moves an odd sequence to the
+next even boundary, and the guard destructor publishes an even sequence only
+when both halves were stored. A half-write leaves the sequence odd, so the next
+reader fails closed. `read` retries a bounded number of times and accepts only
+when the sequence before and after the halves is even and equal. A failed read
+leaves the output untouched.
+
+```cpp
+@@EXCERPT:code/include/rtos/ch10_safety_supervisor.hpp:183:263@@
+```
+
+`PlausibilityVoter` is the three-channel decision. `close` computes the absolute
+difference in 64 bits, so subtracting 32-bit extremes cannot overflow. `vote`
+evaluates the pairs in the fixed order `a,b`, `a,c`, `b,c`; the first agreeing
+pair wins, so the result cannot depend on compiler evaluation order. `median3`
+returns the middle value without sorting.
+
+```cpp
+@@EXCERPT:code/include/rtos/ch10_safety_supervisor.hpp:296:345@@
+```
+
+The host test is the executable form of the invariants. It is a mutation
+detector: removing the sequence check in `read`, the progress gate in
+`evaluate_window`, or the coverage check in `mark_satisfied` each makes it fail.
+The excerpt shows the torn read, the fail-closed half-write, and the recovery
+after the next complete publication.
 
 The SRAM footprint is dominated by the fault log and the claim. The table gives measured host sizes and computed 32-bit Cortex-M sizes. The host has a 64-bit `usize`, so the supervisor and claim are larger there; the target sizes matter for firmware.
 
@@ -313,7 +358,7 @@ The SRAM footprint is dominated by the fault log and the claim. The table gives 
 
 The flash footprint is measured on the host with `-Os` for a unit instantiating supervisor, voter, claim, and monitor path: 1,596 bytes of text, zero data, and four bytes of BSS for the host critical-section counter. The Cortex-M build is typically smaller because the ABI is 32-bit and the compiler can use Thumb-2, but the exact number depends on inlining and log capacity. The chapter does not claim an unmeasured target number.
 
-Time complexity is O(1) for the ladder, fault-log append, voter, and monitor read in the common case (retry bound four), and O(14) for the transition lookup. Coverage is O(kMaxEvidence), which is eight. No operation allocates, and no operation loops without a bound.
+The ladder, fault-log append, voter, and monitor read touch a fixed number of words in the common case (retry bound four); the transition lookup scans at most 14 entries; coverage reads at most `kMaxEvidence` flags, eight on this build. No operation allocates, and no iteration is unbounded.
 
 MISRA C++:2023 rationale for the header:
 
@@ -341,14 +386,11 @@ The output is the evidence:
 test_ch10: ok
 ```
 
-The header and test are included below verbatim.
+The test excerpt follows the monitor through an incomplete publication, an
+abandoned write, and recovery.
 
 ```cpp
-@@INCLUDE:code/include/rtos/ch10_safety_supervisor.hpp@@
-```
-
-```cpp
-@@INCLUDE:code/tests/test_ch10.cpp@@
+@@EXCERPT:code/tests/test_ch10.cpp:352:395@@
 ```
 
 ### Lab 1 — Guided: Build a hazard log and a safety claim
@@ -383,7 +425,7 @@ The header and test are included below verbatim.
 2. Inject a common-mode offset of 50 counts on all three. Verify that the voter does not detect it, because all three agree. Explain why this is the beta-factor residual.
 3. Compute the PFH of the voted channel for a channel rate of \(1 \times 10^{-6}\) per hour, coverage 0.90, and beta 0.02. Compare it with Derivation 1 and state the SIL band.
 4. Implement a retained log across a simulated reset: copy the last record to a reserved array before reset and restore it on boot. Verify that the record survives and the bitmap does not, because the bitmap is a live diagnostic and the log is historical evidence.
-5. Argue whether the vote is worth the complexity for a SIL 2 function. Does the answer change if beta is 0.10? Use the formulas, not intuition.
+5. Argue whether the vote is worth the extra voter for a SIL 2 function. Does the answer change if beta is 0.10? Use the formulas, not intuition.
 
 **Deliverable.** The voter trace, the common-mode result, the PFH and SIL calculation, the retained-log test, and a one-page recommendation with beta sensitivity.
 

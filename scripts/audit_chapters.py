@@ -64,6 +64,63 @@ APPENDICES = [
     ("B", "appendices/app-b-stm32-fdcan-map.md", 1500, 4),
 ]
 
+CHAPTERS += [
+    (18, "volume-4-board-level-serial/ch18-uart-rs485-framing.md", "test_ch18"),
+    (19, "volume-4-board-level-serial/ch19-modbus-rtu-ascii-tcp.md", "test_ch19"),
+    (20, "volume-4-board-level-serial/ch20-spi-qspi-dma.md", "test_ch20"),
+    (21, "volume-4-board-level-serial/ch21-i2c-smbus-i3c.md", "test_ch21"),
+    (22, "volume-4-board-level-serial/ch22-onewire-lin-sent.md", "test_ch22"),
+    (23, "volume-5-industrial-fieldbuses/ch23-profibus-dp-pa.md", "test_ch23"),
+    (24, "volume-5-industrial-fieldbuses/ch24-devicenet-can-cip.md", "test_ch24"),
+    (25, "volume-5-industrial-fieldbuses/ch25-hart-field-comm.md", "test_ch25"),
+    (26, "volume-5-industrial-fieldbuses/ch26-bacnet-mstp-lonworks.md", "test_ch26"),
+    (27, "volume-5-industrial-fieldbuses/ch27-iso11783-isobus.md", "test_ch27"),
+    (28, "volume-6-industrial-ethernet/ch28-ethernet-mac-phy-ptp.md", "test_ch28"),
+    (29, "volume-6-industrial-ethernet/ch29-ethercat-internals.md", "test_ch29"),
+    (30, "volume-6-industrial-ethernet/ch30-profinet-rt-irt.md", "test_ch30"),
+    (31, "volume-6-industrial-ethernet/ch31-ethernet-ip-cip-sync.md", "test_ch31"),
+    (32, "volume-6-industrial-ethernet/ch32-tsn-opcua-pubsub.md", "test_ch32"),
+    (33, "volume-7-automotive-safety-wireless/ch33-flexray-tdma-bus.md", "test_ch33"),
+    (34, "volume-7-automotive-safety-wireless/ch34-automotive-ethernet-someip.md", "test_ch34"),
+    (35, "volume-7-automotive-safety-wireless/ch35-black-channel-safety.md", "test_ch35"),
+    (36, "volume-7-automotive-safety-wireless/ch36-industrial-wireless-ble-lora.md", "test_ch36"),
+    (37, "volume-7-automotive-safety-wireless/ch37-protocol-gateways-digital-twin.md", "test_ch37"),
+]
+
+TITLES.update({
+    18: "UART, RS-485 Framing",
+    19: "Modbus RTU, ASCII, TCP",
+    20: "SPI, QSPI, DMA",
+    21: "I2C, SMBus, I3C",
+    22: "1-Wire, LIN, SENT",
+    23: "PROFIBUS DP, PA",
+    24: "DeviceNet, CAN, CIP",
+    25: "HART, FieldComm",
+    26: "BACnet MS/TP, LonWorks",
+    27: "ISO 11783, ISOBUS",
+    28: "Ethernet MAC, PHY, PTP",
+    29: "EtherCAT, Internals",
+    30: "PROFINET RT, IRT",
+    31: "EtherNet/IP, CIP Sync",
+    32: "TSN, OPC UA PubSub",
+    33: "FlexRay, TDMA Bus",
+    34: "Automotive Ethernet, SOME/IP",
+    35: "Black-Channel Safety",
+    36: "Industrial Wireless, BLE, LoRa",
+    37: "Protocol Gateways, Digital Twin",
+})
+
+FRONT_MATTER += [
+    ("IV", "volume-4-board-level-serial/00-front-matter.md"),
+    ("V", "volume-5-industrial-fieldbuses/00-front-matter.md"),
+    ("VI", "volume-6-industrial-ethernet/00-front-matter.md"),
+    ("VII", "volume-7-automotive-safety-wireless/00-front-matter.md"),
+]
+
+APPENDICES += [
+    ("D", "appendices/app-d-protocol-comparison-matrix.md", 1500, 8),
+]
+
 HEADINGS = [
     "Learning Objectives",
     "The Problem",

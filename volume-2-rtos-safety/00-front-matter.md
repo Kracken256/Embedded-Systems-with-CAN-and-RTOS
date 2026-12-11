@@ -163,7 +163,7 @@ except the inheritance protocol used by Chapters 8 and 9.
 | Task stack | Static, one per task, 8-byte aligned |
 | Heap | None after scheduler start |
 | Priority changes | None at run time except priority inheritance |
-| Switch cost | \(O(1)\) in the number of tasks |
+| Switch cost | Fixed: one ready-list operation |
 
 The processor has two stack pointers. Handler mode always uses `MSP`; thread
 mode uses `MSP` when `CONTROL.SPSEL` is zero and `PSP` when it is one. The kernel
@@ -206,7 +206,7 @@ the static pool. The diagram labels every edge with `event / action`.
   [any state] -- terminate / release TCB ----------> [dormant]
 ```
 
-One ready list per priority is the mechanism that keeps the switch \(O(1)\). A
+One ready list per priority is the mechanism that keeps the switch fixed-cost. A
 32-bit bitmap marks the non-empty lists, a single bit scan finds the lowest set
 bit, and the selected list yields its head task. No list is searched, no task is
 compared, and the cost does not grow with the number of tasks. The price is paid

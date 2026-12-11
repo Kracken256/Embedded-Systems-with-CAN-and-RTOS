@@ -8,7 +8,7 @@ draw the artwork, so this file doubles as the KDP submission record.
 | Item | Value |
 |:--|:--|
 | Trim size | 8 × 10 in (20.32 × 25.40 cm) |
-| Page count | 104 |
+| Page count | 1068 |
 | Paper / ink | white paper, black ink |
 | Spine factor | 0.002252 in per page |
 | Resolution | 300 dpi |
@@ -21,11 +21,11 @@ that choice — KDP prints covers in colour regardless.
 
 | Item | Value |
 |:--|:--|
-| Spine width | 0.2342 in (5.95 mm) |
+| Spine width | 2.4051 in (61.09 mm) |
 | Bleed (top, bottom, outside) | 0.125 in (3.17 mm) |
-| Full cover width | 16.4842 in |
+| Full cover width | 18.6551 in |
 | Full cover height | 10.2500 in |
-| Pixels at 300 dpi | 4945 × 3075 |
+| Pixels at 300 dpi | 5597 × 3075 |
 | Safety margin from trim | 0.25 in (6.3 mm) |
 | Spine text | spine text included (79 pages or more) |
 | Spine clearance | 0.0625 in each side of the fold |
@@ -36,8 +36,8 @@ Panel boundaries, measured from the left edge of the file:
 | Panel | From | To |
 |:--|:--|:--|
 | Back cover | 0.125 in | 8.125 in |
-| Spine | 8.1250 in | 8.3592 in |
-| Front cover | 8.3592 in | 16.3592 in |
+| Spine | 8.1250 in | 10.5301 in |
+| Front cover | 10.5301 in | 18.5301 in |
 
 ## Kindle eBook cover
 
@@ -50,7 +50,7 @@ Panel boundaries, measured from the left edge of the file:
 
 ## Submission checklist
 
-- [ ] Upload `paperback-cover-104pp.pdf` (one page: back + spine + front).
+- [ ] Upload `paperback-cover-1068pp.pdf` (one page: back + spine + front).
 - [ ] The PDF is already flattened, 300 dpi, with no transparency and no crop marks.
 - [ ] No colour profile is attached.
 - [ ] The barcode area on the back cover is clear.
@@ -62,5 +62,5 @@ Panel boundaries, measured from the left edge of the file:
 ```bash
 ./build.sh pdf            # establishes the page count
 ./build.sh cover          # regenerates every file in this folder
-python3 scripts/build_cover.py --pages 104 --paper white
+python3 scripts/build_cover.py --pages 1068 --paper white
 ```

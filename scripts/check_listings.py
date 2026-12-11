@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Check that every production listing in the manuscript is copied from the tree.
 
-The authoring contract says a production listing is the compiled header or test
-verbatim, or an @@INCLUDE directive that the Pandoc filter expands. "Production"
-means the `### Implementation` section; illustrative snippets elsewhere are
-allowed to be shorter.
+The authoring contract says a production listing is a compiled header or test
+verbatim, a contiguous excerpt of one, or an @@INCLUDE / @@EXCERPT directive
+that the Pandoc filter expands. "Production" means the `### Implementation`
+section; illustrative snippets elsewhere are allowed to be shorter.
 
 This script enforces the contract mechanically: every ```cpp fence inside an
-Implementation section must equal a whole file under code/include or code/tests
-after normalising line endings and trailing whitespace. @@INCLUDE targets are
-validated wherever they appear.
+Implementation section must equal a whole file under code/include or code/tests,
+or the exact inclusive line range named by its @@EXCERPT directive, after
+normalising line endings and trailing whitespace. Directives are validated
+wherever they appear.
 """
 from __future__ import annotations
 
@@ -38,6 +39,46 @@ INDEX: dict[str, list[Path]] = {}
 for path in SOURCE_FILES:
     key = normalise(path.read_text(encoding="utf-8"))
     INDEX.setdefault(key, []).append(path)
+
+EXCERPT = re.compile(r"^@@EXCERPT:([^:]+):(\d+):(\d+)@@$")
+
+
+def excerpt_text(target: Path, first: int, last: int) -> str | None:
+    """Return the normalised inclusive slice, or None for an invalid range."""
+    lines = target.read_text(encoding="utf-8").replace("\r\n", "\n").split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    if first < 1 or last < first or last > len(lines):
+        return None
+    return normalise("\n".join(lines[first - 1:last]))
+
+
+def check_directive(content: str, label: str, line: int,
+                    problems: list[str]) -> bool:
+    """Validate one directive block. Return True when it matches a source."""
+    include = re.fullmatch(r"@@INCLUDE:(.+)@@", content.strip())
+    if include:
+        target = ROOT / include.group(1).strip()
+        if not target.is_file():
+            problems.append(
+                f"{label}:{line}: missing include {include.group(1).strip()}")
+            return False
+        return True
+
+    excerpt = EXCERPT.fullmatch(content.strip())
+    if excerpt:
+        path, first, last = excerpt.group(1), int(excerpt.group(2)), int(excerpt.group(3))
+        target = ROOT / path
+        if not target.is_file():
+            problems.append(f"{label}:{line}: missing excerpt {path}")
+            return False
+        if excerpt_text(target, first, last) is None:
+            problems.append(
+                f"{label}:{line}: excerpt {path}:{first}:{last} is out of range")
+            return False
+        return True
+
+    return False
 
 
 def markdown_files() -> list[Path]:
@@ -72,14 +113,8 @@ def check_section(label: str, offset: int, chunk: str,
                 if language in ("cpp", "hpp", "cc", "cxx"):
                     checked += 1
                     content = normalise("\n".join(body))
-                    include = re.fullmatch(r"@@INCLUDE:(.+)@@", content.strip())
-                    if include:
-                        target = ROOT / include.group(1).strip()
-                        if not target.is_file():
-                            problems.append(
-                                f"{label}:{start}: missing include "
-                                f"{include.group(1).strip()}")
-                        else:
+                    if content.startswith("@@"):
+                        if check_directive(content, label, start, problems):
                             matched += 1
                     elif content in INDEX:
                         matched += 1
@@ -88,8 +123,8 @@ def check_section(label: str, offset: int, chunk: str,
                             (ln.strip() for ln in body if ln.strip()), "")
                         problems.append(
                             f"{label}:{start}: {len(body)}-line cpp block is "
-                            f"not a whole source file; starts with: "
-                            f"{first[:70]}")
+                            f"neither a whole source file nor an excerpt; "
+                            f"starts with: {first[:70]}")
             else:
                 in_fence = True
                 stripped = line[3:].strip()
@@ -123,8 +158,19 @@ def main() -> int:
                 problems.append(
                     f"{path.name}: missing include {match.group(1).strip()}")
 
+        for match in re.finditer(r"@@EXCERPT:([^:]+):(\d+):(\d+)@@", text):
+            target = ROOT / match.group(1).strip()
+            first, last = int(match.group(2)), int(match.group(3))
+            if not target.is_file():
+                problems.append(
+                    f"{path.name}: missing excerpt {match.group(1).strip()}")
+            elif excerpt_text(target, first, last) is None:
+                problems.append(
+                    f"{path.name}: excerpt {match.group(1).strip()}:"
+                    f"{first}:{last} is out of range")
+
     print(f"checked {checked} production cpp blocks against "
-          f"{len(SOURCE_FILES)} source files: {matched} verbatim")
+          f"{len(SOURCE_FILES)} source files: {matched} verified")
     if problems:
         print(f"LISTINGS: {len(problems)} problem(s)")
         for problem in problems:

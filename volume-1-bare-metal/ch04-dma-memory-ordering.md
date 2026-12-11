@@ -1,7 +1,7 @@
 ## DMA Memory Ordering
 
 ::: {.chaptermeta}
-Chapter 4 of 17 · Volume I · Time O(1) per transfer · Space O(1) buffer
+Chapter 4 of 37 · Volume I · test_ch04
 :::
 
 A UART interrupt fires, the handler reads the completion flag, and the payload it copies is one frame old. The flag said "new data"; the bytes said "last week". The fault is not in the UART or the DMA channel: the DMA engine and the CPU share SRAM, and no cache makes one side's writes visible to the other. Correct firmware transfers ownership at a defined instant and orders payload against flag with barriers. This chapter derives that contract from the STM32G4 bus matrix, builds a C++20 channel and double-buffer model, and proves the lock-free queue that carries the frames.
@@ -348,16 +348,42 @@ The register map below is the contract the channel model shadows. The addresses 
 
 ### Implementation — Verified C++20
 
-The implementation separates three concerns. `DmaDescriptor` and `DmaChannel` model the channel and its register shadow; `DoubleBuffer` models the ping-pong ownership of a stream; `OrderingBarrier` is the only place that emits architectural barriers, counting calls on the host so a test can assert order. The header is self-contained and does not redefine `hal/sync.hpp`.
+The implementation separates three concerns. `DmaChannel` models the channel and
+its register shadow; `OrderingBarrier` is the only place that emits architectural
+barriers; `DoubleBuffer` models the ping-pong ownership of a stream. The excerpts
+show the state transitions and the two ownership protocols, not the register
+constants or the host-address conversion.
 
 ```cpp
-@@INCLUDE:code/include/hal/ch04_dma_spsc.hpp@@
+@@EXCERPT:code/include/hal/ch04_dma_spsc.hpp:125:224@@
 ```
 
-The host test is the executable form of the invariant. It checks descriptor rejection before any shadow write, the arm/complete/error transitions, double-buffer publication rules, barrier order around the flag, the ring's no-loss/no-duplicate property under interleaving, and a 16,000-item stress loop with a checksum.
+`configure()` validates before it writes a shadow word, and `arm()` rejects a
+second arm or a channel in the error state. `complete()` reloads a circular
+transfer but disables a one-shot transfer.
 
 ```cpp
-@@INCLUDE:code/tests/test_ch04.cpp@@
+@@EXCERPT:code/include/hal/ch04_dma_spsc.hpp:298:346@@
+```
+
+Each barrier operation is a counted hook on the host, so the test can prove that
+the payload store precedes the flag store and that the flag load precedes the
+payload load.
+
+```cpp
+@@EXCERPT:code/include/hal/ch04_dma_spsc.hpp:385:451@@
+```
+
+`publish()` refuses until the producer has requested a write span and refuses
+again while the consumer still owns the published half. `swap()` is the
+consumer's acknowledgement and cannot succeed twice.
+
+The host test is the executable form of the invariant. The excerpt records the
+publish/acquire order around one flag and then proves that the payload read sees
+the value written before the barrier.
+
+```cpp
+@@EXCERPT:code/tests/test_ch04.cpp:226:264@@
 ```
 
 The verification command is:
@@ -384,7 +410,7 @@ The footprint on the Cortex-M ABI follows from the pointer and counter sizes:
 | `DoubleBuffer<u32, 8>` | 84 B | two 32-byte halves, two indices, two flags, two counters |
 | `OrderingBarrier` | 24 B | three function pointers, three counters |
 
-Time complexity is constant for every operation: `configure()`, `arm()`, `complete()`, `error()`, and `abort()` touch a fixed number of shadow words; `publish()`, `swap()`, and the ring `push()`/`pop()` touch a fixed number of indices and one payload element. The ring is \(O(1)\) per item and \(O(N)\) in storage. The stress loop is \(O(N_{\text{items}})\) and allocates nothing.
+Every operation touches a fixed number of shadow words or ring indices: `configure()`, `arm()`, `complete()`, `error()`, and `abort()` update the control block; `publish()`, `swap()`, and the ring `push()`/`pop()` touch a fixed number of indices and one payload element. The ring stores \(N\) elements and moves at most one per operation. The stress loop touches each of \(N_{\text{items}}\) items once and allocates nothing.
 
 MISRA C++:2023 rationale for the headers:
 
@@ -398,8 +424,8 @@ MISRA C++:2023 rationale for the headers:
 - the state enums have a fixed underlying type, so their size and ABI are stable;
 - the `DoubleBuffer` power-of-two assertion makes the index mask a compile-time property.
 
-::: {.complexity title="Transfer and handoff budget"}
-One 64-byte transfer at 170 MHz and two masters costs about 565 ns of bandwidth. The M4F handoff adds one DMB, about 11.8 ns. The M7 handoff adds about 388 ns including the DMB and two 32-byte lines. The ring costs O(1) per item and never disables interrupts. No operation allocates or is superlinear in the buffer size.
+::: {.budget title="Transfer and handoff budget"}
+One 64-byte transfer at 170 MHz and two masters costs about 565 ns of bandwidth. The M4F handoff adds one DMB, about 11.8 ns. The M7 handoff adds about 388 ns including the DMB and two 32-byte lines. The ring touches one slot per item and never disables interrupts. No operation allocates, and no loop depends on the buffer size.
 :::
 
 ### Lab 1 — Guided: cache-clean DMA handoff

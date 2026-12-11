@@ -1,7 +1,7 @@
 ## CAN FD, M_CAN Controller
 
 ::: {.chaptermeta}
-Chapter 12 of 17 · Volume III · Time O(1) frame · Space O(1) message RAM
+Chapter 12 of 37 · Volume III · test_ch12
 :::
 
 At 03:40 on a February night, the winder drive at the Hallsta mill stopped for
@@ -564,50 +564,68 @@ that the CRC contract depends on.
 
 ### Implementation — Verified C++20
 
-The header defines four public types. `FdcanConfig` is a plain aggregate of
-two `BitTiming` tuples, three mode flags, and two TDC fields; `validate()` is
-the only function that can reject it. `MessageRam` is a namespace of constants
-and two pure functions: `element_bytes()` and `validate()`. `AcceptanceFilter`
-owns two fixed arrays and returns a `Match` by value. `FdcanDriver` owns the
-configuration, the layout, the filter, three Tx slots, three Tx events, and
-two three-element Rx FIFOs. There is no allocation, no exception, no virtual
-dispatch, and no heap.
+The header defines four public types. `FdcanConfig` is an aggregate of two
+`BitTiming` tuples, three mode flags, and two TDC fields; `validate()` rejects
+it. `MessageRam` is constants plus `element_bytes()` and `validate()`.
+`AcceptanceFilter` owns two fixed arrays and returns `Match` by value.
+`FdcanDriver` owns the configuration, layout, filter, three Tx slots, three
+events, and two three-element Rx FIFOs.
 
-The time complexity is O(1) for every operation because every capacity is
-fixed: 28 standard filters, 8 extended filters, 3 Tx buffers, 3 Tx events,
-and 3 elements per Rx FIFO. The filter scan is bounded by 28 or 8; the
-arbitration scan by 3; the RAM validation by 6. The space complexity is the
-object itself, 1,176 bytes for `FdcanDriver`, 272 bytes for
-`AcceptanceFilter`, 80 bytes for a `Frame`, and 12 bytes for a `TxEvent`.
-Compiled with `-Os`, the test harness that exercises configuration, transmit,
-arbitration, Rx, and frame duration produces 2,189 bytes of `.text`, zero
-`.data`, and zero `.bss`.
+Every capacity is fixed: 28 standard filters, 8 extended, 3 Tx buffers, 3 Tx
+events, and 3 elements per Rx FIFO. The filter scan examines at most 28 or 8
+elements, arbitration 3, and RAM validation 6. Storage is 1,176 bytes for
+`FdcanDriver`, 272 for `AcceptanceFilter`, 80 for a `Frame`, and 12 for a
+`TxEvent`. At `-Os` the harness produces 2,189 bytes of `.text`, zero `.data`,
+and zero `.bss`.
 
-The MISRA C++:2023 rationale is visible in the type choices. Every narrowing
-conversion is a `static_cast` with a named destination; the enumerations have
-fixed underlying types; no parameter is unused; the ring arithmetic in the Rx
-FIFOs stays inside the array bounds; the DLC and filter indices are checked
-before use; and every fallible operation returns `Expected`. The CRC helpers
-use `u32` intermediate values so that the stuff-count sum cannot overflow.
-The magic numbers that remain are semantic constants with names: 848,
-kMaxPayload, the section counts, and the bit positions from RM0440.
+Every narrowing conversion is a named `static_cast`, the enumerations have
+fixed underlying types, ring arithmetic stays inside the array, and DLC and
+filter indices are checked before use. Every fallible operation returns
+`Expected`; the CRC helpers use `u32` intermediates so the stuff-count sum
+cannot overflow. Remaining magic numbers are named constants: 848,
+`kMaxPayload`, the section counts, and the RM0440 bit positions.
 
-The two listings are the chapter's executable form. The header compiles
-freestanding; the test includes it and `test_support.hpp`, asserts each
-invariant, and prints `test_ch12: ok` only when all checks pass.
+`FdcanConfig::validate()` refuses a data phase that does not close on the
+nominal clock, a data rate below nominal, BRS without FD, and a TDC offset
+outside the seven-bit field; the `NBTP`, `DBTP`, and `TDCR` encoders are pure
+functions of that aggregate.
 
 ```cpp
-@@INCLUDE:code/include/can/ch12_fdcan_driver.hpp@@
+@@EXCERPT:code/include/can/ch12_fdcan_driver.hpp:129:179@@
 ```
 
-The test is not a happy-path demonstration. It rejects a data prescaler
-copied from the nominal phase, an overlapping RAM partition, a classic frame
-that claims an FD length, and a standard filter list that matches an extended
-identifier. Each mutation of the corresponding check in the header makes the
-test fail; the four defenses are load-bearing, not commentary.
+`frame_duration_ns()` prices the two phases separately. With BRS, the nominal
+phase covers SOF through BRS and the footer, while the data phase covers ESI,
+DLC, payload, and the whole CRC field. Without BRS the whole frame stays
+nominal.
 
 ```cpp
-@@INCLUDE:code/tests/test_ch12.cpp@@
+@@EXCERPT:code/include/can/ch12_fdcan_driver.hpp:181:218@@
+```
+
+`MessageRam::validate()` walks the six sections in address order, rejects a
+misaligned or overlapping start, and rejects a section that leaves the 848-byte
+instance; 64-bit comparisons keep a forged end address from wrapping.
+
+```cpp
+@@EXCERPT:code/include/can/ch12_fdcan_driver.hpp:330:356@@
+```
+
+`AcceptanceFilter::match()` scans the extended and standard lists separately,
+in ascending index order, and stops at the first enabled match, so list order
+is decisive when two elements overlap.
+
+```cpp
+@@EXCERPT:code/include/can/ch12_fdcan_driver.hpp:598:646@@
+```
+
+The test rejects a data prescaler copied from the nominal phase, an overlapping
+RAM partition, a classic frame that claims an FD length, and a standard filter
+list that matches an extended identifier; each mutation makes the corresponding
+check fail.
+
+```cpp
+@@EXCERPT:code/tests/test_ch12.cpp:464:523@@
 ```
 
 ### Lab 1 — Guided: Encode the two phases
@@ -731,7 +749,8 @@ checks its own data too early to be meaningful.
 
 The chapter's code is 2,189 bytes of `.text` and no static data for the
 complete host harness, with a 1,176-byte driver object. Those numbers are
-small because every capacity is compile-time and every operation is O(1).
+small because every capacity is compile-time and every scan has a fixed
+bound.
 The next chapter takes the error state that remains when a timing fault is
 not caught here, and builds the gatekeeper that decides whether the node may
 rejoin the bus.

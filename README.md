@@ -1,13 +1,14 @@
 # Embedded Systems with CAN and RTOS
 
 *A Practical Guide to Real-Time Firmware, CAN Networking, and Concurrent System
-Design* — 17 chapters in 3 volumes, written in Markdown, typeset with Pandoc and
+Design* — 37 chapters in 7 volumes, written in Markdown, typeset with Pandoc and
 XeLaTeX, implemented in freestanding C++20.
 
-This repository is the initial scaffold: the catalogue, the build pipeline, the
-front matter, the code model, and the tests are in place. Chapter bodies are
-stubs carrying a `.draftnote` block; remove that block as each chapter is
-written and the generator will leave the file alone.
+The manuscript is complete: 37 chapters in seven volumes, Appendices A–D, 111
+labs, and five worked solutions for every chapter exercise. The colour and mono
+interiors and the reflowable EPUB are built from the same Markdown sources, and
+every production C++ listing is extracted verbatim from a compiled header or
+host test.
 
 ## Volumes
 
@@ -16,9 +17,13 @@ written and the generator will leave the file alone.
 | **I — Bare Metal Foundations** | 1–6 | Boot and linker scripts, zero-overhead C++20, NVIC latency, DMA ordering, timers and PID, watchdog supervision |
 | **II — RTOS Safety** | 7–10 | Context switching, scheduling and response-time analysis, zero-copy synchronization, functional safety and MISRA |
 | **III — CAN Protocols** | 11–17 | Bit timing, CAN FD and M_CAN, fault confinement, DBC and codegen, SAE J1939, CANopen CiA 301, ISO-TP and secure boot |
+| **IV — Board-Level Serial** | 18–22 | UART/RS-485 framing, Modbus RTU/TCP, SPI/QSPI and DMA, I2C/SMBus/I3C, 1-Wire/LIN/SENT |
+| **V — Industrial Fieldbuses** | 23–27 | PROFIBUS DP/PA, DeviceNet/CIP, HART and the 4–20 mA loop, BACnet MS/TP, ISO 11783 ISOBUS |
+| **VI — Deterministic Industrial Ethernet** | 28–32 | Ethernet MAC/PHY and PTP, EtherCAT, PROFINET RT/IRT, EtherNet/IP CIP Sync, TSN and OPC UA PubSub |
+| **VII — Automotive, Safety & Wireless** | 33–37 | FlexRay, automotive Ethernet and SOME/IP, black-channel safety, BLE and LoRa, protocol gateways |
 
 Appendices: **A** Cortex-M registers, **B** STM32 FDCAN map, **C** solutions
-manual.
+manual, **D** protocol comparison matrix.
 
 ## Layout
 
@@ -26,7 +31,11 @@ manual.
 volume-1-bare-metal/      Chapters 1–6 and the Volume I opener
 volume-2-rtos-safety/     Chapters 7–10 and the Volume II opener
 volume-3-can-protocols/   Chapters 11–17 and the Volume III opener
-appendices/               Appendices A–C
+volume-4-board-level-serial/          Chapters 18–22 and the Volume IV opener
+volume-5-industrial-fieldbuses/       Chapters 23–27 and the Volume V opener
+volume-6-industrial-ethernet/         Chapters 28–32 and the Volume VI opener
+volume-7-automotive-safety-wireless/  Chapters 33–37 and the Volume VII opener
+appendices/               Appendices A–D
 book/                     Pandoc template, styles, filters, config, front matter
 code/                     header-only C++20 library and host tests
 scripts/                  scaffold generator, cover generator, validators
@@ -59,6 +68,11 @@ white paper). Metadata lives in `book/metadata.yaml`. The PDF build assembles
 the body from `book/contents.txt`; the running order is generated from the
 catalogue in `scripts/scaffold_chapters.py`, not hand-edited.
 
+The combined interior is a reference edition. It is 1,068 pages. KDP caps an
+8 × 10 white-paper paperback at 828 pages, so a print edition must be split into
+the seven volumes; `./build.sh check` reports that page-count limit and the
+physical checks that the combined PDF does satisfy.
+
 ## Build and test the code
 
 ```bash
@@ -78,13 +92,15 @@ make check-links                               # relative Markdown links
 
 ## Status
 
-- [x] Three-volume catalogue, 17 chapters, appendices, generated contents
-- [x] Pandoc/XeLaTeX build, colour and mono interiors, EPUB, KDP check
-- [x] Front matter, volume openers, chapter and appendix stubs
-- [x] Header-only C++20 model with host tests
+- [x] Seven-volume catalogue, 37 chapters, Appendices A–D, generated contents
+- [x] Chapter prose, derivations, diagrams, three labs, pitfalls, and exercises
+- [x] Five worked solutions per chapter in Appendix C
+- [x] Header-only C++20 model with 45 passing host tests
+- [x] 215 production C++ listings verified verbatim against the sources
+- [x] Pandoc/XeLaTeX build, colour and mono interiors, reflowable EPUB
 - [x] Cover and interior-motif generator
-- [ ] Chapter prose and worked labs
-- [ ] Figures and final cover art
+- [ ] Per-volume interiors for KDP: the combined 8 × 10 interior is 1,068 pages,
+      above the 828-page single-volume cap
 - [ ] ISBN assignment and final proof
 
 The C++ listings in this book are released under the MIT licence. See the

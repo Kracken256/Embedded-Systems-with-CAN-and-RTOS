@@ -31,7 +31,40 @@ volume-3-can-protocols/ch15-sae-j1939-stack.md
 volume-3-can-protocols/ch16-canopen-cia301.md
 volume-3-can-protocols/ch17-isotp-secure-bootloader.md
 
+# ------------------- Volume IV · Board-Level Serial Protocols -------------------
+volume-4-board-level-serial/00-front-matter.md
+volume-4-board-level-serial/ch18-uart-rs485-framing.md
+volume-4-board-level-serial/ch19-modbus-rtu-ascii-tcp.md
+volume-4-board-level-serial/ch20-spi-qspi-dma.md
+volume-4-board-level-serial/ch21-i2c-smbus-i3c.md
+volume-4-board-level-serial/ch22-onewire-lin-sent.md
+
+# ------------------- Volume V · Industrial Fieldbuses -------------------
+volume-5-industrial-fieldbuses/00-front-matter.md
+volume-5-industrial-fieldbuses/ch23-profibus-dp-pa.md
+volume-5-industrial-fieldbuses/ch24-devicenet-can-cip.md
+volume-5-industrial-fieldbuses/ch25-hart-field-comm.md
+volume-5-industrial-fieldbuses/ch26-bacnet-mstp-lonworks.md
+volume-5-industrial-fieldbuses/ch27-iso11783-isobus.md
+
+# ------------------- Volume VI · Deterministic Industrial Ethernet -------------------
+volume-6-industrial-ethernet/00-front-matter.md
+volume-6-industrial-ethernet/ch28-ethernet-mac-phy-ptp.md
+volume-6-industrial-ethernet/ch29-ethercat-internals.md
+volume-6-industrial-ethernet/ch30-profinet-rt-irt.md
+volume-6-industrial-ethernet/ch31-ethernet-ip-cip-sync.md
+volume-6-industrial-ethernet/ch32-tsn-opcua-pubsub.md
+
+# ------------------- Volume VII · Automotive, Safety & Wireless -------------------
+volume-7-automotive-safety-wireless/00-front-matter.md
+volume-7-automotive-safety-wireless/ch33-flexray-tdma-bus.md
+volume-7-automotive-safety-wireless/ch34-automotive-ethernet-someip.md
+volume-7-automotive-safety-wireless/ch35-black-channel-safety.md
+volume-7-automotive-safety-wireless/ch36-industrial-wireless-ble-lora.md
+volume-7-automotive-safety-wireless/ch37-protocol-gateways-digital-twin.md
+
 # ----------------------------- APPENDICES ---------------------------------
 appendices/app-a-cortex-m-registers.md
 appendices/app-b-stm32-fdcan-map.md
 appendices/app-c-solutions-manual.md
+appendices/app-d-protocol-comparison-matrix.md

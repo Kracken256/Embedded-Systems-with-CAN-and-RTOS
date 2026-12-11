@@ -1,7 +1,7 @@
 ## ISO-TP, Secure Bootloader
 
 ::: {.chaptermeta}
-Chapter 17 of 17 · Volume III · Time O(N) transfer · Space O(1) page buffer
+Chapter 17 of 37 · Volume III · test_ch17
 :::
 
 At 03:40 on a January morning, the line controller on Line 3 stopped for the
@@ -516,14 +516,28 @@ and `commit`. A failure at any gate sets `state_ = refused` and returns a
 `BootRefusal` value. `recover()` is the rollback path, and `reset()` re-arms
 the engine for the next transfer without lowering the anti-rollback floor.
 
-The code below is the complete header and the host test, included verbatim.
+`IsoTpEngine::accept` is the receive state machine. It classifies the frame, enforces the 4-bit consecutive sequence, and aborts on a wrong frame type or an expired N_Cr deadline. Capacity is a compile-time bound: a first frame that announces more is refused before a byte is stored.
 
 ```cpp
-@@INCLUDE:code/include/boot/ch17_isotp_bootloader.hpp@@
+@@EXCERPT:code/include/boot/ch17_isotp_bootloader.hpp:214:315@@
 ```
 
+`ImageHeader::verify` orders the structural gates before the signature: magic, header version, length, aligned non-zero load address, header CRC, payload CRC, and anti-rollback version. The verifier is a separate policy call, so a header that passes structure can still be refused as forged.
+
 ```cpp
-@@INCLUDE:code/tests/test_ch17.cpp@@
+@@EXCERPT:code/include/boot/ch17_isotp_bootloader.hpp:632:656@@
+```
+
+`install` follows the invariant in code order: structural verification, destination selection, load-address comparison, signature check, and only then erase, program, commit. A failure at any gate sets `refused` and returns a `BootRefusal` value; no flash is touched before the signature passes.
+
+```cpp
+@@EXCERPT:code/include/boot/ch17_isotp_bootloader.hpp:1034:1111@@
+```
+
+The test excerpt is the two-attack sequence: a flipped payload byte is caught by the payload CRC without the verifier, and a raised image version with a repaired header CRC is caught only by the signature. In both cases slot B stays erased and the anti-rollback floor stays at 2.
+
+```cpp
+@@EXCERPT:code/tests/test_ch17.cpp:536:572@@
 ```
 
 **Flash and SRAM footprint.** The host `DualBankManager<4096>` holds two slots
@@ -535,13 +549,13 @@ config. The host test object is therefore about 12.4 KiB, while the target
 footprint is the 4-byte word program buffer, the 8-byte commit record, and the
 stack of `accept_frame`.
 
-**Time complexity.** `accept` handles one frame in O(1): it copies at most
-seven bytes and updates four counters. A full transfer is O(N) in the number of
-frames. `install` is O(L) in the image length because it programs every word
-once, and the signature is O(L) in hashing time. `rollback` is O(1) in the
-number of slots but may erase one page, which is bounded by the flash page
-size. There is no quadratic loop anywhere; the only iteration over a variable
-range is the per-word program loop, and it advances by four bytes per step.
+**Cost.** `accept` copies at most seven bytes and updates four counters per
+frame. A transfer of \(N\) frames performs \(N\) such steps. `install`
+programs every word once, so its loop count is the image length divided by four;
+the signature hashes each byte once. `rollback` touches a fixed number of slots
+but may erase one page, bounded by the flash page size. The per-word program loop
+is the only iteration over a run-time range, and it advances by four bytes per
+step.
 
 **MISRA C++:2023 rationale.** Every narrowing conversion is explicit:
 `static_cast<u8>` for sequence and block-size fields, `static_cast<u16>` for

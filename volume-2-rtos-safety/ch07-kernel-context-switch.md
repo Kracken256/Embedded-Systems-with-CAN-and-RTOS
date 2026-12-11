@@ -1,7 +1,7 @@
 ## Kernel Context Switch
 
 ::: {.chaptermeta}
-Chapter 7 of 17 · Volume II · Time O(1) switch · Space O(1) stack frame
+Chapter 7 of 37 · Volume II · test_ch07
 :::
 
 The traction inverter runs a 20 kHz current loop, a 1 kHz speed loop, and a CAN service task on an STM32G474. The firmware was ported from a Cortex-M3 board, where a context switch meant saving eight core registers and writing one stack pointer. On the Cortex-M4F the current loop executes single-precision Park and Clarke transforms, and the first time the speed loop preempts it the inverter stops with a HardFault whose stacked program counter decodes to the floating-point value 1.0. The port saved the frame the M3 way. The hardware had saved a different frame, because the task had used the FPU. Nothing in the C++ source said so; the truth was in `EXC_RETURN`, and the kernel had overwritten it with a constant.
@@ -398,16 +398,30 @@ The switch depends on `FPCCR.ASPEN = 1` and `FPCCR.LSPEN = 0` for the determinis
 
 ### Implementation — Verified C++20
 
-The header `code/include/rtos/ch07_mini_kernel.hpp` contains the switch contract as four types. `ContextFrame` is a non-owning view over the saved words; its `kind()` comes from the span length and `EXC_RETURN` bit 4, never from a compile-time constant. `MiniTcb` stores the PSP index, frame kind, `EXC_RETURN`, ready-list links, and switch counter. `SchedulerLists<Capacity>` is a 32-bit mask plus one doubly linked list per priority; insert, remove, and `best()` are constant time, and `best()` is a fixed five-step scan. `MiniKernel<Capacity>` implements the SVC restore, the PendSV request, the deferred switch, the critical-section depth, the canary check, and the live-kind check that refuses to save an extended context into a basic TCB.
+The header `code/include/rtos/ch07_mini_kernel.hpp` contains the switch contract as four types. The excerpts below show the frame validity contract, the ready-list links, and the deferred switch path. `ContextFrame` derives `kind()` from the span length and `EXC_RETURN` bit 4, never from a compile-time constant; `SchedulerLists<Capacity>` is a 32-bit mask plus one doubly linked list per priority; `MiniKernel<Capacity>` implements the SVC restore, PendSV request, deferred switch, canary check, and live-kind check.
+
+`valid()` requires the architectural marker, a thread-mode return on PSP, a frame length that agrees with `EXC_RETURN` bit 4, and the Thumb bits in both the stacked PC and xPSR. `initialize()` refuses an entry or exit address whose bit 0 is clear.
 
 ```cpp
-@@INCLUDE:code/include/rtos/ch07_mini_kernel.hpp@@
+@@EXCERPT:code/include/rtos/ch07_mini_kernel.hpp:253:301@@
 ```
 
-The test is the executable form of the contract. It checks every `EXC_RETURN` encoding, all three frame layouts, the odd-index refusal, the Thumb bits, the first-task start, round-robin at equal priority, preemption by a later high-priority task, the deferred switch across nested critical sections, the FPU refusal, the extended-frame round trip, the mixed-frame switch, the canary stop, and the rejected `add_task` cases. The FPU test, for example, sets the live kind to extended while the TCB promises a basic frame and asserts that the switch is refused without a word written.
+`insert()` and `remove()` are pointer-free index updates into a fixed array; `best()` scans the ready mask in a fixed five steps. No operation walks the ready set.
 
 ```cpp
-@@INCLUDE:code/tests/test_ch07.cpp@@
+@@EXCERPT:code/include/rtos/ch07_mini_kernel.hpp:488:543@@
+```
+
+`service_pendsv()` selects and validates before it mutates. If the outgoing TCB is inconsistent, the live frame is wider than the TCB promises, or the target TCB is invalid, nothing is written and the running task stays current.
+
+```cpp
+@@EXCERPT:code/include/rtos/ch07_mini_kernel.hpp:685:736@@
+```
+
+The test excerpt is the mixed-frame refusal: a live extended frame cannot be saved into a basic TCB, so the switch is rejected without changing the stack or the current task.
+
+```cpp
+@@EXCERPT:code/tests/test_ch07.cpp:543:554@@
 ```
 
 The normative command:
@@ -439,9 +453,9 @@ The host build uses 64-bit pointers and `usize`; the Cortex-M column is the same
 
 The flash cost is the kernel methods plus the switch prologue. The methods are small and non-recursive; the hot path has no division, no heap, and no loop over tasks. The 50-word `live_words_` array is the host stand-in for the register file, not a target allocation.
 
-`start()` is \(O(N)\) because it validates every frame once; \(N\) is a template capacity, so the pass is bounded at compile time. `add_task`, `yield`, `service_pendsv`, `enter_critical`, and `exit_critical` are \(O(1)\); `SchedulerLists::best()` is a fixed five-step bitmap search. The space is \(O(\text{Capacity} + W_{\max})\), both terms fixed by the template, so the kernel does not allocate and its sizes do not change at run time.
+`start()` validates every frame once, so it touches at most `Capacity` frames, a template constant. `add_task`, `yield`, `service_pendsv`, `enter_critical`, and `exit_critical` touch a fixed number of words; `SchedulerLists::best()` is a fixed five-step bitmap search. Storage is `Capacity` list nodes plus the largest stack frame, both fixed by the template, so the kernel does not allocate and its sizes do not change at run time.
 
-::: {.complexity title="Switch budget at 170 MHz"}
+::: {.budget title="Switch budget at 170 MHz"}
 The model's full-frame path is 130 cycles, 764.7 ns. At the 20 kHz current-loop rate it consumes 1.529 percent of the CPU; the basic path would consume 0.706 percent, so the full FP save costs 0.823 percent. The 2 percent budget allows 26,154 switches per second. The ready-list operation is a mask read, a five-step shift, and two index updates.
 :::
 
@@ -543,7 +557,7 @@ A task stack is 1 KiB and the full frame 200 bytes. After a run the paint scan r
 
 #### Exercise 4
 
-Extend `MiniKernel` with `block_current()` and `unblock(TaskId)`. `block_current()` removes the running task from the running state and forces a PendSV; the task must not be selected again until `unblock` inserts it at the tail of its priority list. State the preconditions, the effect on `switch_pending_`, `current_`, the lists, and the canary, write the C++20 functions and a host test that fails if a blocked task is selected or if the switch is serviced inside a critical section. Keep the operation allocation-free and \(O(1)\).
+Extend `MiniKernel` with `block_current()` and `unblock(TaskId)`. `block_current()` removes the running task from the running state and forces a PendSV; the task must not be selected again until `unblock` inserts it at the tail of its priority list. State the preconditions, the effect on `switch_pending_`, `current_`, the lists, and the canary, write the C++20 functions and a host test that fails if a blocked task is selected or if the switch is serviced inside a critical section. Keep the operation allocation-free and bounded by a fixed number of list updates.
 
 #### Exercise 5
 
