@@ -10,6 +10,10 @@
 #    ./build.sh check [--mode M] validate an interior PDF against KDP rules
 #    ./build.sh all              both interiors, cover, epub, then validate
 #    ./build.sh clean            remove generated files
+#
+#    --book one | --book two     build a split edition instead of the combined
+#                                book: per-book manifest, front matter, page
+#                                numbering, cover copy, and output names.
 # ===========================================================================
 set -euo pipefail
 
@@ -44,8 +48,8 @@ need() {
   command -v "$1" >/dev/null 2>&1 || die "missing required tool: $1"
 }
 
-tex_path() { printf '%s/%s-%s.tex' "$DIST" "$SLUG" "$1"; }
-pdf_path() { printf '%s/%s-%s.pdf' "$DIST" "$SLUG" "$1"; }
+tex_path() { printf '%s/%s-%s.tex' "$DIST" "$STEM" "$1"; }
+pdf_path() { printf '%s/%s-%s.pdf' "$DIST" "$STEM" "$1"; }
 
 check_mode() {
   case "$1" in
@@ -67,31 +71,49 @@ class_pt() {
 
 # ------------------------------------------------------------ assemble ------
 assemble_body() {
-  local manifest="$BOOK/contents.txt"
+  local manifest="$1" out="$2"
   [[ -f "$manifest" ]] || die "missing $manifest"
-  local out="$DIST/book-body.md"
-  : > "$out"
+  # Build into a private temporary file and rename it into place so that a
+  # concurrent invocation can never observe (or interleave with) a half-written
+  # body file. Same-edition builds should still be run one at a time.
+  local tmp="$out.tmp.$$"
+  : > "$tmp"
   local line file
   while IFS= read -r line; do
     line="${line%%#*}"
     line="$(printf '%s' "$line" | sed 's/[[:space:]]*$//')"
     [[ -z "$line" ]] && continue
     file="$ROOT/$line"
-    [[ -f "$file" ]] || die "contents.txt lists a missing file: $line"
-    cat "$file" >> "$out"
-    printf '\n\n' >> "$out"
+    [[ -f "$file" ]] || die "manifest ${manifest#$ROOT/} lists a missing file: $line"
+    cat "$file" >> "$tmp"
+    printf '\n\n' >> "$tmp"
   done < "$manifest"
+  mv -f "$tmp" "$out"
   say "assembled body from $(grep -cve '^[[:space:]]*$' "$manifest") manifest lines"
+}
+
+# Resolve the Markdown front-matter sources in reading order. A per-book
+# overlay directory may replace any shared section by basename; everything
+# else falls back to book/frontmatter.
+front_sources() {
+  local f base
+  while IFS= read -r f; do
+    base="$(basename "$f")"
+    if [[ -n "$FRONT_DIR" && -f "$FRONT_DIR/$base" ]]; then
+      printf '%s\n' "$FRONT_DIR/$base"
+    else
+      printf '%s\n' "$f"
+    fi
+  done < <(find "$BOOK/frontmatter" -maxdepth 1 -name '*.md' | sort)
 }
 
 # Render the Markdown front matter to LaTeX.
 render_frontmatter() {
-  local out="$DIST/frontmatter.tex"
+  local out="$FRONT_TEX" tmp="$FRONT_TEX.tmp.$$"
   local sources=() f
-  while IFS= read -r f; do sources+=("$f"); done < <(
-    find "$BOOK/frontmatter" -maxdepth 1 -name '*.md' | sort)
+  while IFS= read -r f; do sources+=("$f"); done < <(front_sources)
   [[ ${#sources[@]} -gt 0 ]] || die "no front matter found in book/frontmatter"
-  : > "$out"
+  : > "$tmp"
   for f in "${sources[@]}"; do
     pandoc "$f" \
       --from=markdown+tex_math_single_backslash \
@@ -101,9 +123,10 @@ render_frontmatter() {
       --lua-filter="$BOOK/filters/tables.lua" \
       --lua-filter="$BOOK/filters/inlinecode.lua" \
       --top-level-division=chapter \
-      -t latex >> "$out"
-    printf '\n' >> "$out"
+      -t latex >> "$tmp"
+    printf '\n' >> "$tmp"
   done
+  mv -f "$tmp" "$out"
   say "rendered ${#sources[@]} front-matter sections"
 }
 
@@ -112,7 +135,7 @@ build_pdf() {
   local mode="$1"; check_mode "$mode"
   need pandoc; need xelatex
   mkdir -p "$DIST"
-  assemble_body
+  assemble_body "$MANIFEST" "$BODY"
   render_frontmatter
 
   local tex pdf theme extra=()
@@ -128,12 +151,12 @@ build_pdf() {
   fi
 
   say "pandoc -> ${tex#$ROOT/}"
-  pandoc "$DIST/book-body.md" \
+  pandoc "$BODY" \
     --standalone \
     --from=markdown+tex_math_single_backslash \
     --output="$tex" \
     --template="$BOOK/book-template.tex" \
-    --metadata-file="$BOOK/metadata.yaml" \
+    --metadata-file="$METADATA" \
     --metadata print-mode="$mode" \
     --metadata trim-width="$CP_TRIM_W" \
     --metadata trim-height="$CP_TRIM_H" \
@@ -146,7 +169,7 @@ build_pdf() {
     --lua-filter="$BOOK/filters/tables.lua" \
     --lua-filter="$BOOK/filters/inlinecode.lua" \
     --highlight-style="$theme" \
-    --include-before-body="$DIST/frontmatter.tex" \
+    --include-before-body="$FRONT_TEX" \
     --resource-path="$ROOT:$BOOK:$ROOT/assets" \
     --columns=72 \
     "${extra[@]}"
@@ -196,7 +219,7 @@ build_cover() {
     fi
   done
   [[ -n "$pages" ]] || warn "no interior PDF found; using the default page count"
-  args=(--out "$ROOT/assets/cover" --art "$ROOT/assets/art"
+  args=(--edition "$EDITION" --out "$COVER_OUT" --art "$ROOT/assets/art"
         --paper "$PAPER" --trim-w "$CP_TRIM_W" --trim-h "$CP_TRIM_H")
   [[ -n "$pages" ]] && args+=(--pages "$pages")
   python3 "$ROOT/scripts/build_cover.py" "${args[@]}"
@@ -206,20 +229,18 @@ build_cover() {
 build_epub() {
   need pandoc
   mkdir -p "$DIST"
-  assemble_body
+  assemble_body "$MANIFEST" "$BODY"
   local cover=() inputs=() f
-  [[ -f "$ROOT/assets/cover/ebook-cover.jpg" ]] && \
-    cover=(--epub-cover-image="$ROOT/assets/cover/ebook-cover.jpg")
+  [[ -f "$EPUB_COVER" ]] && cover=(--epub-cover-image="$EPUB_COVER")
 
-  while IFS= read -r f; do inputs+=("$f"); done < <(
-    find "$BOOK/frontmatter" -maxdepth 1 -name '*.md' | sort)
-  inputs+=("$DIST/book-body.md")
+  while IFS= read -r f; do inputs+=("$f"); done < <(front_sources)
+  inputs+=("$BODY")
 
-  say "pandoc -> dist/$SLUG.epub"
+  say "pandoc -> ${EPUB#$ROOT/}"
   pandoc "${inputs[@]}" \
-    --output="$DIST/$SLUG.epub" \
+    --output="$EPUB" \
     --from=markdown+tex_math_single_backslash \
-    --metadata-file="$BOOK/metadata.yaml" \
+    --metadata-file="$METADATA" \
     --mathml \
     --lua-filter="$BOOK/filters/boxes.lua" \
     --lua-filter="$BOOK/filters/include-listings.lua" \
@@ -229,7 +250,7 @@ build_epub() {
     --split-level=1 \
     --resource-path="$ROOT:$BOOK:$ROOT/assets" \
     "${cover[@]}"
-  say "wrote ${DIST#$ROOT/}/$SLUG.epub"
+  say "wrote ${EPUB#$ROOT/}"
 }
 
 # --------------------------------------------------------------- check ------
@@ -256,8 +277,11 @@ clean() {
 # ---------------------------------------------------------------- main ------
 cmd="${1:-help}"; shift || true
 
+BOOK_SEL=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --book=*)   BOOK_SEL="${1#*=}"; shift ;;
+    --book)     BOOK_SEL="${2:?--book needs a value}"; shift 2 ;;
     --mode=*)   MODE="${1#*=}"; shift ;;
     --mode)     MODE="${2:?--mode needs a value}"; shift 2 ;;
     --paper=*)  PAPER="${1#*=}"; shift ;;
@@ -274,6 +298,39 @@ done
 check_mode "$MODE"
 case "$PAPER" in cream|white) ;; *) die "unknown paper '$PAPER' (use cream or white)" ;; esac
 check_body_pt
+
+# Resolve the build target. The default is the combined book; --book one or
+# --book two selects a split edition with its own manifest, front matter,
+# metadata, output names, and cover directory.
+case "$BOOK_SEL" in
+  "")
+    STEM="$SLUG"
+    MANIFEST="$BOOK/contents.txt"
+    BODY="$DIST/book-body.md"
+    FRONT_TEX="$DIST/frontmatter.tex"
+    FRONT_DIR=""
+    METADATA="$BOOK/metadata.yaml"
+    EDITION="combined"
+    COVER_OUT="$ROOT/assets/cover"
+    EPUB_COVER="$ROOT/assets/cover/ebook-cover.jpg"
+    EPUB="$DIST/$SLUG.epub"
+    ;;
+  one|two)
+    STEM="$SLUG-book-$BOOK_SEL"
+    MANIFEST="$BOOK/contents-book-$BOOK_SEL.txt"
+    BODY="$DIST/book-$BOOK_SEL-body.md"
+    FRONT_TEX="$DIST/book-$BOOK_SEL-frontmatter.tex"
+    FRONT_DIR="$BOOK/frontmatter/book-$BOOK_SEL"
+    METADATA="$BOOK/metadata-book-$BOOK_SEL.yaml"
+    EDITION="$BOOK_SEL"
+    COVER_OUT="$ROOT/assets/cover-book-$BOOK_SEL"
+    EPUB_COVER="$COVER_OUT/ebook-cover.jpg"
+    EPUB="$DIST/$SLUG-book-$BOOK_SEL.epub"
+    ;;
+  *) die "unknown book '$BOOK_SEL' (use --book one or --book two)" ;;
+esac
+[[ -f "$METADATA" ]] || die "missing metadata file: ${METADATA#$ROOT/}"
+[[ -f "$MANIFEST" ]] || die "missing manifest: ${MANIFEST#$ROOT/}"
 
 case "$cmd" in
   pdf)       build_pdf "$MODE" ;;

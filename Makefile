@@ -8,6 +8,9 @@
 #  make epub        reflowable EPUB
 #  make cover       KDP cover artwork
 #  make check       validate the interior against KDP rules
+#  make book-one    Book One: both interiors, cover, EPUB, checks
+#  make book-two    Book Two: both interiors, cover, EPUB, checks
+#  make books       both split editions
 #  make catalogue   regenerate chapters, appendices, and contents.txt
 #  make verify-code compile and run the host-side C++20 tests
 #  make audit       check chapter length, structure, and solutions coverage
@@ -17,7 +20,7 @@
 #  make clean       remove generated files
 # ===========================================================================
 SHELL := /bin/bash
-.PHONY: all build-book build-pdf pdf color mono epub cover check catalogue verify-code audit listings solutions check-links clean help
+.PHONY: all build-book build-pdf pdf color mono epub cover check book-one book-two books catalogue verify-code audit listings solutions check-links clean help
 
 all: build-book
 
@@ -43,6 +46,14 @@ cover:
 
 check:
 	./build.sh check
+
+book-one:
+	./build.sh all --book one
+
+book-two:
+	./build.sh all --book two
+
+books: book-one book-two
 
 catalogue:
 	python3 scripts/scaffold_chapters.py

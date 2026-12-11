@@ -748,7 +748,8 @@ def background(geom: Geometry) -> Image.Image:
     return base
 
 
-def draw_front(cover: Image.Image, geom: Geometry, book: FontBook) -> Image.Image:
+def draw_front(cover: Image.Image, geom: Geometry, book: FontBook,
+               edition: dict) -> Image.Image:
     draw = ImageDraw.Draw(cover, "RGBA")
     x0 = geom.px(geom.front_x0)
     x1 = geom.px(geom.front_x1)
@@ -783,6 +784,16 @@ def draw_front(cover: Image.Image, geom: Geometry, book: FontBook) -> Image.Imag
         draw.text((left, y), line, font=subtitle_font, fill=(190, 202, 220, 255))
         y += int(subtitle_font.size * 1.35)
 
+    # Split-edition band: which book this covers, and the volumes it carries.
+    extra = edition["subtitle_extra"]
+    if extra:
+        band_font = book.get("serif_italic", 11.0)
+        y += int(subtitle_font.size * 0.16)
+        for line in extra:
+            draw.text((left, y), line, font=band_font,
+                      fill=(148, 196, 188, 255))
+            y += int(band_font.size * 1.38)
+
     # Generative artwork panel
     art_w = int(avail)
     art_h = int(geom.px(2.30))
@@ -797,7 +808,7 @@ def draw_front(cover: Image.Image, geom: Geometry, book: FontBook) -> Image.Imag
     # composition holds its balance at any trim height.
     tag_font = book.get("mono", 8.6)
     draw_tracked(draw, (left, geom.px(geom.trim_h - 2.09)),
-                 "17 CHAPTERS  ·  3 VOLUMES  ·  C++20",
+                 edition["tagline"],
                  tag_font, AMBER_LIGHT + (255,), tracking=geom.px(0.010))
 
     author_font = book.get("sans_bold", 21.0)
@@ -813,31 +824,89 @@ def draw_front(cover: Image.Image, geom: Geometry, book: FontBook) -> Image.Imag
 
 BACK_HEADLINE = "Make the worst case visible before the hardware does."
 
-BACK_BODY = [
-    ("A real-time system is not fast. It is predictable. This book treats the "
-     "worst case as the primary object of design: the interrupt that must "
-     "arrive, the task that must complete, and the frame that must win "
-     "arbitration before the deadline expires."),
-    ("The material is organised into three volumes. Volume I builds the "
-     "machine-level contract, from startup code and linker scripts to "
-     "zero-overhead C++20, DMA ordering, timer I/O, and watchdog supervision. "
-     "Volume II turns those mechanisms into a schedulable, analysable kernel. "
-     "Volume III carries the kernel onto the CAN bus, through bit timing, "
-     "CAN FD, fault confinement, DBC, J1939, CANopen, and ISO-TP secure boot."),
-    ("Every chapter states a problem, isolates the invariant that solves it, "
-     "implements the mechanism in freestanding C++20, and exercises it through "
-     "three graduated labs. The code is header-only and compiles on a host as "
-     "well as on Cortex-M targets."),
-]
+_OPENING = (
+    "A real-time system is not fast. It is predictable. This book treats the "
+    "worst case as the primary object of design: the interrupt that must "
+    "arrive, the task that must complete, and the frame that must win "
+    "arbitration before the deadline expires."
+)
 
-BACK_PARTS = [
-    "Bare metal foundations: boot, linker, interrupts, DMA, timers, watchdogs",
-    "RTOS safety: context switching, scheduling, synchronization, MISRA",
-    "CAN protocols: bit timing, FD, fault confinement, DBC, J1939, CANopen",
-]
+_LABS = (
+    "Every chapter states a problem, isolates the invariant that solves it, "
+    "implements the mechanism in freestanding C++20, and exercises it through "
+    "three graduated labs. The code is header-only and compiles on a host as "
+    "well as on Cortex-M targets."
+)
+
+VOLUME_BLURB = {
+    1: "Bare metal foundations: boot, linker, interrupts, DMA, timers, watchdogs",
+    2: "RTOS safety: context switching, scheduling, synchronization, MISRA",
+    3: "CAN protocols: bit timing, FD, fault confinement, DBC, J1939, CANopen",
+    4: "Board-level serial: UART, RS-485, Modbus, SPI/QSPI, I2C/I3C, 1-Wire/LIN/SENT",
+    5: "Industrial fieldbuses: PROFIBUS, DeviceNet/CIP, HART, BACnet, ISOBUS",
+    6: "Deterministic Ethernet: MAC/PHY, PTP, EtherCAT, PROFINET, EtherNet/IP, TSN",
+    7: "Automotive & wireless: FlexRay, SOME/IP, black channel, BLE/LoRa, gateways",
+}
+
+# One entry per published product. The combined edition is the full book; the
+# two split editions are separate KDP paperbacks whose covers must stand alone.
+EDITIONS = {
+    "combined": {
+        "label": "",
+        "subtitle_extra": [],
+        "tagline": "37 CHAPTERS  ·  7 VOLUMES  ·  C++20",
+        "spine_suffix": "",
+        "back_body": [
+            _OPENING,
+            ("The material is organised into seven volumes, from the "
+             "machine-level contract of Volume I through the RTOS kernel, the "
+             "CAN and serial protocol stacks, the industrial fieldbuses, "
+             "deterministic Ethernet, and the automotive, safety, and "
+             "wireless buses of Volume VII. Appendices gather the register "
+             "maps, the worked solutions, and the comparison matrix."),
+            _LABS,
+        ],
+        "back_parts": [(n, VOLUME_BLURB[n]) for n in range(1, 8)],
+    },
+    "one": {
+        "label": "Book One",
+        "subtitle_extra": ["Book One · Bare Metal Foundations,",
+                           "RTOS Safety, and CAN Protocols"],
+        "tagline": "17 CHAPTERS  ·  3 VOLUMES  ·  C++20",
+        "spine_suffix": "  ·  BOOK ONE",
+        "back_body": [
+            _OPENING,
+            ("This is Book One of a two-book set. Three volumes build the "
+             "foundation: the machine-level contract of Volume I, the "
+             "schedulable kernel of Volume II, and the CAN protocol stack of "
+             "Volume III. Chapters 1–17, with the register maps and the "
+             "worked solutions for this book."),
+            _LABS,
+        ],
+        "back_parts": [(n, VOLUME_BLURB[n]) for n in (1, 2, 3)],
+    },
+    "two": {
+        "label": "Book Two",
+        "subtitle_extra": ["Book Two · Board-Level Serial, Fieldbuses,",
+                           "Industrial Ethernet, and Automotive Wireless"],
+        "tagline": "20 CHAPTERS  ·  4 VOLUMES  ·  C++20",
+        "spine_suffix": "  ·  BOOK TWO",
+        "back_body": [
+            _OPENING,
+            ("This is Book Two of a two-book set. Four volumes complete the "
+             "arc: board-level serial protocols, industrial fieldbuses, "
+             "deterministic industrial Ethernet, and the automotive, safety, "
+             "and wireless buses. Chapters 18–37, with the comparison matrix "
+             "for the whole set."),
+            _LABS,
+        ],
+        "back_parts": [(n, VOLUME_BLURB[n]) for n in (4, 5, 6, 7)],
+    },
+}
 
 
-def draw_back(cover: Image.Image, geom: Geometry, book: FontBook) -> Image.Image:
+def draw_back(cover: Image.Image, geom: Geometry, book: FontBook,
+              edition: dict) -> Image.Image:
     draw = ImageDraw.Draw(cover, "RGBA")
     left = geom.px(geom.spine_x0 - 0.05 - 4.55)   # back cover text starts here
     left = max(geom.px(BLEED + SAFE), left)
@@ -854,7 +923,7 @@ def draw_back(cover: Image.Image, geom: Geometry, book: FontBook) -> Image.Image
 
     body_font = book.get("sans_light", 10.0)
     y += geom.px(0.20)
-    for paragraph in BACK_BODY:
+    for paragraph in edition["back_body"]:
         y = draw_paragraph(draw, (left, y), paragraph, body_font,
                            (206, 214, 228, 255), width, int(body_font.size * 1.52))
         y += geom.px(0.16)
@@ -865,12 +934,12 @@ def draw_back(cover: Image.Image, geom: Geometry, book: FontBook) -> Image.Image
                  tracking=geom.px(0.018))
     y += geom.px(0.26)
     item_font = book.get("sans", 9.6)
-    for index, part in enumerate(BACK_PARTS, start=1):
+    for number, part in edition["back_parts"]:
         marker_x = left
         marker_y = y + int(item_font.size * 0.42)
         draw.rectangle((marker_x, marker_y - geom.px(0.018), marker_x + geom.px(0.075),
                         marker_y + geom.px(0.018)), fill=AMBER_LIGHT + (235,))
-        draw.text((left + geom.px(0.22), y), f"Volume {index}: {part}",
+        draw.text((left + geom.px(0.22), y), f"Volume {number}: {part}",
                   font=item_font, fill=(214, 222, 236, 255))
         y += int(item_font.size * 1.62)
 
@@ -891,7 +960,8 @@ def draw_barcode_zone(cover: Image.Image, geom: Geometry) -> Image.Image:
     return cover
 
 
-def draw_spine(cover: Image.Image, geom: Geometry, book: FontBook) -> Image.Image:
+def draw_spine(cover: Image.Image, geom: Geometry, book: FontBook,
+               edition: dict) -> Image.Image:
     draw = ImageDraw.Draw(cover, "RGBA")
     sx0 = geom.px(geom.spine_x0)
     sx1 = geom.px(geom.spine_x0 + geom.spine)
@@ -903,7 +973,8 @@ def draw_spine(cover: Image.Image, geom: Geometry, book: FontBook) -> Image.Imag
     if geom.spine < 0.22 or not geom.spine_text_ok:
         return cover
 
-    title = rotated_text("EMBEDDED SYSTEMS WITH CAN AND RTOS",
+    title = rotated_text("EMBEDDED SYSTEMS WITH CAN AND RTOS" +
+                         edition["spine_suffix"],
                          book.get("sans_bold", 10.2), CREAM + (255,),
                          tracking=geom.px(0.012))
     cover.paste(title, (centre - title.width // 2, geom.px(1.35)), title)
@@ -921,11 +992,12 @@ def draw_spine(cover: Image.Image, geom: Geometry, book: FontBook) -> Image.Imag
     return cover
 
 
-def compose_wrap(geom: Geometry, book: FontBook) -> Image.Image:
+def compose_wrap(geom: Geometry, book: FontBook,
+                 edition: dict) -> Image.Image:
     cover = background(geom)
-    cover = draw_front(cover, geom, book)
-    cover = draw_back(cover, geom, book)
-    cover = draw_spine(cover, geom, book)
+    cover = draw_front(cover, geom, book, edition)
+    cover = draw_back(cover, geom, book, edition)
+    cover = draw_spine(cover, geom, book, edition)
     cover = Image.alpha_composite(cover.convert("RGBA"),
                                   vignette_mask(geom.size, 0.32)).convert("RGB")
     cover = Image.alpha_composite(cover.convert("RGBA"),
@@ -940,7 +1012,7 @@ def compose_wrap(geom: Geometry, book: FontBook) -> Image.Image:
 EBOOK_W, EBOOK_H = 1600, 2560
 
 
-def compose_ebook() -> Image.Image:
+def compose_ebook(edition: dict) -> Image.Image:
     dpi = EBOOK_W / 6.0
     book = FontBook(dpi)
 
@@ -984,14 +1056,26 @@ def compose_ebook() -> Image.Image:
         draw.text((left, y), line, font=subtitle_font, fill=(190, 202, 220, 255))
         y += int(subtitle_font.size * 1.34)
 
-    art = render_cover_art(int(width), int(px(2.75)), COVER_PAL, seed=11)
-    art_y = int(px(3.95))
+    # Split-edition band; each extra line pushes the art panel down and makes
+    # it shorter so the text can never run under the panel.
+    extra = edition["subtitle_extra"]
+    if extra:
+        band_font = book.get("serif_italic", 13.0)
+        y += int(subtitle_font.size * 0.16)
+        for line in extra:
+            draw.text((left, y), line, font=band_font,
+                      fill=(148, 196, 188, 255))
+            y += int(band_font.size * 1.38)
+
+    art = render_cover_art(int(width), int(px(2.75 - 0.34 * len(extra))),
+                           COVER_PAL, seed=11)
+    art_y = int(px(3.95 + 0.34 * len(extra)))
     region = cover.crop((left, art_y, left + art.width, art_y + art.height))
     cover.paste(Image.alpha_composite(region.convert("RGBA"), art).convert("RGB"),
                 (left, art_y))
     draw = ImageDraw.Draw(cover, "RGBA")
 
-    draw_tracked(draw, (left, px(7.30)), "17 CHAPTERS  ·  3 VOLUMES  ·  C++20",
+    draw_tracked(draw, (left, px(7.30)), edition["tagline"],
                  book.get("mono", 10.0), AMBER_LIGHT + (255,), tracking=px(0.012))
     draw_tracked(draw, (left, px(7.82)), "WESLEY JONES", book.get("sans_bold", 26.0),
                  CREAM + (255,), tracking=px(0.038))
@@ -1059,6 +1143,10 @@ PART_MOTIFS = [
     ("part-01-bare-metal", "ranges", 101),
     ("part-02-rtos-safety", "windows", 102),
     ("part-03-can-protocols", "graphs", 103),
+    ("part-04-board-level-serial", "strings", 104),
+    ("part-05-industrial-fieldbuses", "dp", 105),
+    ("part-06-industrial-ethernet", "numbers", 106),
+    ("part-07-automotive-safety-wireless", "search", 107),
 ]
 
 
@@ -1088,11 +1176,12 @@ def export_art(art_dir: Path, size: int = 1200) -> list[Path]:
     return written
 
 
-def spec_sheet(geom: Geometry) -> str:
+def spec_sheet(geom: Geometry, edition: dict) -> str:
     w_px, h_px = geom.size
     spine_note = ("spine text included (79 pages or more)"
                   if geom.spine_text_ok else "spine text omitted (fewer than 79 pages)")
-    return f"""# Cover specification — Embedded Systems with CAN and RTOS
+    label = edition["label"] or "combined"
+    return f"""# Cover specification — Embedded Systems with CAN and RTOS ({label})
 
 Generated by `scripts/build_cover.py`. Every number below is the value used to
 draw the artwork, so this file doubles as the KDP submission record.
@@ -1101,6 +1190,7 @@ draw the artwork, so this file doubles as the KDP submission record.
 
 | Item | Value |
 |:--|:--|
+| Edition | {label} |
 | Trim size | {geom.trim_w:g} × {geom.trim_h:g} in ({geom.trim_w * 2.54:.2f} × {geom.trim_h * 2.54:.2f} cm) |
 | Page count | {geom.pages} |
 | Paper / ink | {geom.paper} paper, black ink |
@@ -1182,19 +1272,29 @@ def main(argv: list[str] | None = None) -> int:
                         help="interior motif output directory")
     parser.add_argument("--spec-only", action="store_true",
                         help="print the specification and exit")
+    parser.add_argument("--art-only", action="store_true",
+                        help="refresh the interior motifs and exit")
+    parser.add_argument("--edition", choices=sorted(EDITIONS), default="combined",
+                        help="cover copy for the combined book or a split edition")
     args = parser.parse_args(argv)
+    edition = EDITIONS[args.edition]
 
     geom = Geometry(pages=args.pages, paper=args.paper, dpi=args.dpi,
                     trim_w=args.trim_w, trim_h=args.trim_h)
     args.out.mkdir(parents=True, exist_ok=True)
 
-    spec = spec_sheet(geom)
+    spec = spec_sheet(geom, edition)
     (args.out / "cover-spec.md").write_text(spec, encoding="utf-8")
     if args.spec_only:
         print(spec)
         return 0
+    if args.art_only:
+        motifs = export_art(args.art)
+        print(f"interior art : {len(motifs)} colour motifs + a mono set -> {args.art}")
+        return 0
 
     print(f"trim size    : {geom.trim_w:g} x {geom.trim_h:g} in")
+    print(f"edition      : {edition['label'] or 'combined'}")
     print(f"page count   : {geom.pages} ({geom.paper} paper)")
     print(f"spine width  : {geom.spine:.4f} in")
     print(f"full wrap    : {geom.width:.4f} x {geom.height:.4f} in "
@@ -1204,7 +1304,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"interior art : {len(motifs)} colour motifs + a mono set -> {args.art}")
 
     book = FontBook(args.dpi)
-    wrap = compose_wrap(geom, book)
+    wrap = compose_wrap(geom, book, edition)
     stem = f"paperback-cover-{geom.pages}pp"
     wrap.save(args.out / f"{stem}-{geom.dpi}dpi.png", dpi=(args.dpi, args.dpi),
               optimize=True)
@@ -1227,7 +1327,7 @@ def main(argv: list[str] | None = None) -> int:
                optimize=True)
     print("front preview: front-cover-preview.png")
 
-    ebook = compose_ebook()
+    ebook = compose_ebook(edition)
     ebook.save(args.out / "ebook-cover.jpg", format="JPEG", quality=92,
                subsampling=0, optimize=True, dpi=(300, 300))
     print(f"ebook cover  : ebook-cover.jpg ({ebook.width} x {ebook.height})")

@@ -1,0 +1,26 @@
+---
+# ---------------------------------------------------------------------------
+# Book Two metadata. `./build.sh … --book two` reads this file instead of the
+# shared book/metadata.yaml, so every value the template needs lives here.
+# ---------------------------------------------------------------------------
+title: "Embedded Systems with CAN and RTOS"
+subtitle: "Book Two — Board-Level Serial, Fieldbuses, Industrial Ethernet, and Automotive Wireless"
+short-title: "Embedded Systems with CAN and RTOS — Book Two"
+author: "Wesley Jones"
+tagline: "20 chapters · 4 volumes · C++20"
+edition: "First Edition"
+copyright-year: "2026"
+# Paperback ISBN-13 for Book Two (valid EAN-13 check digit). Replace it with
+# the publisher-assigned ISBN before retail release. Book One carries
+# 978-1-2345-6789-7.
+isbn-paperback: "978-1-2345-6790-3"
+language: "C++20"
+lang: en-US
+front-dir: "book/frontmatter/book-two"
+# Book Two opens at Part IV / Chapter 18 so the page banners and the chapter
+# headings keep the book-wide numbering of the two-book set.
+part-offset: 3
+chapter-offset: 17
+volume-count: 4
+...
+---

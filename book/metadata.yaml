@@ -16,5 +16,8 @@ copyright-year: "2026"
 isbn-paperback: "978-1-2345-6789-7"
 language: "C++20"
 lang: en-US
+# Number of volume parts. The appendices form the part after them; the part
+# pages use this to label the volume parts and to leave the appendices bare.
+volume-count: 7
 ...
 ---

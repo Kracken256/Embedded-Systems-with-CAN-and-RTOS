@@ -23,6 +23,26 @@ challenge.
 | 15 | SAE J1939 Stack | Decode a PGN by hand | Build a TP.CM reassembly | Stress the address-claim state machine |
 | 16 | CANopen, CiA 301 | Implement an object dictionary | Configure a PDO mapping | Run NMT state transitions |
 | 17 | ISO-TP, Secure Bootloader | Implement ISO-TP segmentation | Verify a signed firmware image | Design a rollback-safe boot slot |
+| 18 | UART, RS-485 Framing | Derive the baud-rate prescaler for a 16x oversampled UART | Add RS-485 DE/RE turnaround timing | Stress the framing machine with a drifting clock |
+| 19 | Modbus RTU, ASCII, TCP | Implement the RTU silent-interval timer | Compute CRC-16/IBM by table and by bit | Frame an MBAP request for Modbus TCP |
+| 20 | SPI, QSPI, DMA | Derive the setup/hold margins for a 16 MHz SPI clock | Trace a full-duplex DMA transfer across a descriptor ring | Map a QSPI flash into the memory-mapped XIP window |
+| 21 | I2C, SMBus, I3C | Compute Rmin and Rmax for a 400 pF bus at 400 kHz | Trace a multi-master arbitration loss | Add an SMBus timeout and a PEC byte |
+| 22 | 1-Wire, LIN, SENT | Implement the 1-Wire binary-tree ROM search | Frame a LIN 2.2A schedule table | Decode a SENT nibble from tick time |
+| 23 | PROFIBUS DP, PA | Derive SLOT, SDR, and TR from the baud rate | Trace a token rotation across 32 stations | Build an MBP intrinsically safe segment |
+| 24 | DeviceNet, CAN, CIP | Run the duplicate MAC ID check | Build a CIP class/instance/attribute dictionary | Choose explicit, polled, COS, or cyclic I/O |
+| 25 | HART, FieldComm | Derive the Bell 202 mark and space frequencies | Implement a Goertzel demodulator | Trace a HART burst-mode transaction |
+| 26 | BACnet MS/TP, LonWorks | Implement the MS/TP token state machine | Compute the header CRC-8 and data CRC-16 | Encode an APDU tag context |
+| 27 | ISO 11783, ISOBUS | Run a VT object-pool upload | Build a Task Controller DDOP | Trace an Extended Transport Protocol transfer |
+| 28 | Ethernet MAC, PHY, PTP | Size a zero-copy DMA descriptor ring | Derive the PTP path delay | Tune the PI clock servo |
+| 29 | EtherCAT, Internals | Configure an FMMU entry | Implement the working-counter check | Compensate a distributed clock drift |
+| 30 | PROFINET RT, IRT | Derive the dynamic frame packing for a cycle | Run a DCP discovery sequence | Measure the MRP failover budget |
+| 31 | EtherNet/IP, CIP Sync | Encode the encapsulation header | Derive the RPI from the jitter budget | Synchronize a CIP Sync node |
+| 32 | TSN, OPC UA PubSub | Build a gate control list | Derive the guard band from the frame size | Encode an OPC UA PubSub UADP message |
+| 33 | FlexRay, TDMA Bus | Derive the macrotick from the cluster clock | Trace the startup and wakeup state machines | Walk the POC state machine |
+| 34 | Automotive Ethernet, SOME/IP | Derive the PAM3 symbol rate | Serialize a SOME/IP RPC header | Route a DoIP diagnostic request |
+| 35 | Black-Channel Safety | Derive the residual error probability | Implement the SIL 3 CRC and sequence number | Trace the watchdog timer |
+| 36 | Industrial Wireless, BLE, LoRa | Derive a BLE connection interval from the deadline | Compute LoRa time-on-air from SF and bandwidth | Close a link budget |
+| 37 | Protocol Gateways, Digital Twin | Build the gateway routing matrix | Derive the end-to-end latency budget | Size the ingress and egress rings |
 
 ### How to use the solutions
 
@@ -14704,15 +14724,24 @@ The model is conservative. The real ring serves a fixed-length message, and dete
 The descriptor is four little-endian 32-bit words. The fields are extracted by mask and shift:
 
 $$
-b = \left(w_2 \gg 16\right) \wedge \text{0xFFFF}, \qquad
-o = w_2 \wedge \text{0xFFFF}
+b = w_2 \wedge \text{0xFFFF}, \qquad
+o = \left(w_2 \gg 16\right) \wedge \text{0xFFFF}
+$$
+
+$$
+l = w_3 \wedge \text{0xFFFF}, \qquad
+s = \left(w_3 \gg 16\right) \wedge \text{0xFF}, \qquad
+p = w_3 \gg 24
 $$
 
 | Symbol | Meaning | Unit |
 |:--|:--|:--|
 | \(b\) | arena slot index | 1 |
 | \(o\) | byte offset inside the slot | B |
-| \(w_2\) | descriptor word 2 | 1 |
+| \(l\) | payload length | B |
+| \(s\) | source port | 1 |
+| \(p\) | protocol code | 1 |
+| \(w_2, w_3\) | descriptor words 2 and 3 | 1 |
 
 Applying the layout to the given words:
 
@@ -14720,13 +14749,13 @@ Applying the layout to the given words:
 |:--|:--|:--|:--|
 | 0 | `0x00002710` | `timestamp_us` | 10 000 µs |
 | 1 | `0x00000123` | `key` | 291, the CAN identifier `0x123` |
-| 2 | `0x00050080` | `buffer_index` | 5 |
-| 2 | `0x00050080` | `offset` | 128 B |
-| 3 | `0x00400300` | `length` | 64 B |
-| 3 | `0x00400300` | `source_port` | 3 |
-| 3 | `0x00400300` | `protocol` | 0, `can_fd` |
+| 2 | `0x00800005` | `buffer_index` | 5 |
+| 2 | `0x00800005` | `offset` | 128 B |
+| 3 | `0x00030040` | `length` | 64 B |
+| 3 | `0x00030040` | `source_port` | 3 |
+| 3 | `0x00030040` | `protocol` | 0, `can_fd` |
 
-The range check is \(128 + 64 = 192 \le 2048\), so the descriptor stays inside the 2 KiB slot; the arena index 5 is below 32; the length 64 is within the CAN FD profile's maximum. The descriptor passes `ingress()` if and only if port 3 is configured as a CAN FD ingress in the matrix, because the port check and the protocol check are separate gates.
+The range check is \(128 + 64 = 192 \le 2048\), so the descriptor stays inside the 2 KiB slot; the arena index 5 is below 32; the length 64 is within the CAN FD profile's maximum. Under the reference port map, port 3 is a Modbus TCP egress, so `ingress()` returns `bad_port`: the range, slot, and length checks all pass, but the direction gate rejects the descriptor first. It would pass only if port 3 were configured as a CAN FD ingress.
 
 A consumer must never modify `timestamp_us` or `source_port`. The timestamp is the evidence of when the payload entered the gateway; rewriting it destroys the age bound and lets a stale frame masquerade as fresh. The source port is the evidence of provenance; rewriting it makes a drop counter attribute loss to the wrong channel. Both fields are written once, at ingress, and are read-only for the rest of the descriptor's life.
 
@@ -14755,7 +14784,7 @@ The truth table for the eleven identifier bits makes the containment visible:
 
 A frame with key `0x123` matches both entries, and first-match returns A. Because B selects only that one identifier, no key ever reaches B. The entry is dead configuration.
 
-The host test adds A and then B, routes a descriptor with key `0x123`, and asserts that the returned egress port is A's. It then changes B's egress port and routes `0x125`, asserting that the result still carries A's egress port. With the fix in `add_route()`, the second insertion returns `duplicate_route` instead, and the test asserts that error.
+The host test adds A and then B, routes a descriptor with key `0x123`, and asserts that the returned egress port is A's. B selects only that key, so changing B's egress port changes no route result. With the fix in `add_route()`, the second insertion returns `duplicate_route` instead, and the test asserts that error.
 
 The subset test is: B is contained in A when `(m_B & m_A) == m_A`, `(k_B & m_A) == (k_A & m_A)`, and B's length window lies inside A's. With the values above, `0x7FF & 0x7F0 = 0x7F0`, and `0x123 & 0x7F0 = 0x120 = 0x120 & 0x7F0`, so B is rejected. When both selectors are legitimate and must coexist, the specific selector is inserted first and the broad one second; the broad entry then acts as the fallback for every key the specific entry did not claim. Reversing that order is exactly the bug this exercise removes.
 
@@ -14773,7 +14802,7 @@ $$
 | \(A_{\max}\) | maximum accepted age | µs |
 | \(T_{\text{cycle}}\) | publish cycle | µs |
 
-At \(A_{\max} = 50\,000\) µs and \(T_{\text{cycle}} = 1\,000\) µs, \(n_{\text{fresh}} = 50\). The sample taken at \(t = 0\) is accepted at exactly 50 000 µs and rejected at 50 001 µs, which is the fifty-first cycle boundary. At a 2 ms cycle the same wall-clock bound gives \(n_{\text{fresh}} = 25\), and the sample is rejected at 50 001 µs, which is between the twenty-fifth and twenty-sixth cycle.
+At \(A_{\max} = 50\,000\) µs and \(T_{\text{cycle}} = 1\,000\) µs, \(n_{\text{fresh}} = 50\). The sample taken at \(t = 0\) is accepted at exactly 50 000 µs and rejected at the next publish, 51 000 µs. At a 2 ms cycle the same wall-clock bound gives \(n_{\text{fresh}} = 25\), and the sample is rejected at 52 000 µs.
 
 The divergence crossing time is the limit divided by the drift rate:
 

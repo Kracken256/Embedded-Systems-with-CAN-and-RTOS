@@ -1,0 +1,24 @@
+---
+# ---------------------------------------------------------------------------
+# Book One metadata. `./build.sh … --book one` reads this file instead of the
+# shared book/metadata.yaml, so every value the template needs lives here.
+# ---------------------------------------------------------------------------
+title: "Embedded Systems with CAN and RTOS"
+subtitle: "Book One — Bare Metal Foundations, RTOS Safety, and CAN Protocols"
+short-title: "Embedded Systems with CAN and RTOS — Book One"
+author: "Wesley Jones"
+tagline: "17 chapters · 3 volumes · C++20"
+edition: "First Edition"
+copyright-year: "2026"
+# Paperback ISBN-13 for Book One. This is an example allocation with a valid
+# EAN-13 check digit; replace it with the publisher-assigned ISBN before retail
+# release. Book Two carries 978-1-2345-6790-3.
+isbn-paperback: "978-1-2345-6789-7"
+language: "C++20"
+lang: en-US
+front-dir: "book/frontmatter/book-one"
+part-offset: 0
+chapter-offset: 0
+volume-count: 3
+...
+---

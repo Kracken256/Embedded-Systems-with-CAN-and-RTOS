@@ -23,6 +23,21 @@
 \def\cpBodyPt{$if(body-pt)$$body-pt$$else$10$endif$}
 \newcommand{\cpTrimLabel}{\cpTrimW\,\ensuremath{\times}\,\cpTrimH}
 
+% Per-book build knobs, set by book/metadata-book-*.yaml. The combined build
+% sets none of them: the front matter resolves to the shared directory and the
+% part and chapter counters start at zero.
+\def\cpFrontDir{$if(front-dir)$$front-dir$$else$book/frontmatter$endif$}
+\def\cpPartOffset{$if(part-offset)$$part-offset$$else$0$endif$}
+\def\cpChapterOffset{$if(chapter-offset)$$chapter-offset$$else$0$endif$}
+% Number of volume parts in this edition. The appendices part follows them, so
+% the part pages can tell the two apart.
+\def\cpVolumeCount{$if(volume-count)$$volume-count$$else$7$endif$}
+
+% A front-matter page is resolved against the per-book overlay first, then the
+% shared directory, so a book carries only the pages that differ.
+\newcommand{\cpFrontInput}[1]{%
+  \IfFileExists{\cpFrontDir/#1}{\input{\cpFrontDir/#1}}{\input{book/frontmatter/#1}}}
+
 $highlighting-macros$
 
 % Fallbacks for the highlighting token macros, so code blocks in the front
@@ -67,17 +82,17 @@ $endif$
 \frontmatter
 \pagestyle{empty}
 
-\input{book/frontmatter/00-titlepage.tex}
+\cpFrontInput{00-titlepage.tex}
 \clearpage
-\input{book/frontmatter/01-copyright.tex}
+\cpFrontInput{01-copyright.tex}
 \cleardoublepage
-\input{book/frontmatter/02-dedication.tex}
+\cpFrontInput{02-dedication.tex}
 \cleardoublepage
-\input{book/frontmatter/03-epigraph.tex}
+\cpFrontInput{03-epigraph.tex}
 \cleardoublepage
 
 \pagestyle{fancy}
-\input{book/frontmatter/04-contents.tex}
+\cpFrontInput{04-contents.tex}
 
 $for(include-before)$
 $include-before$
@@ -85,11 +100,15 @@ $endfor$
 
 % =============================  MAIN MATTER  ===============================
 \mainmatter
+% Book Two continues the global part and chapter counters; the combined build
+% leaves both at zero.
+\setcounter{part}{\cpPartOffset}
+\setcounter{chapter}{\cpChapterOffset}
 $body$
 
 % ===========================  BACK MATTER  =================================
 \backmatter
-\input{book/frontmatter/90-colophon.tex}
+\cpFrontInput{90-colophon.tex}
 
 % End on an even page count so that a printed spread has both leaves.
 \cleardoublepage

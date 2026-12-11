@@ -420,12 +420,19 @@
     {{\color{cpRule}\rule{1.4in}{0.5pt}}}}
 
 \newcommand{\cpPartOrnament}{%
+  \ifnum\value{part}=\numexpr\cpVolumeCount+\cpPartOffset+1\relax
+    \cpincludeart{title-motif}{2.55in}%
+  \else
   \ifcase\value{part}\relax
   \or\cpincludeart{part-01-bare-metal}{2.55in}%
   \or\cpincludeart{part-02-rtos-safety}{2.55in}%
   \or\cpincludeart{part-03-can-protocols}{2.55in}%
+  \or\cpincludeart{part-04-board-level-serial}{2.55in}%
+  \or\cpincludeart{part-05-industrial-fieldbuses}{2.55in}%
+  \or\cpincludeart{part-06-industrial-ethernet}{2.55in}%
+  \or\cpincludeart{part-07-automotive-safety-wireless}{2.55in}%
   \else\cpincludeart{title-motif}{2.55in}%
-  \fi}
+  \fi\fi}
 
 % Part pages carry no folio.
 \patchcmd{\part}{\thispagestyle{plain}}{\thispagestyle{empty}}{}{}
@@ -442,14 +449,19 @@
 % Decorative rule + procedural artwork under a part title (used by titlesec's
 % "after" hook, which cannot contain \par directly).
 \newcommand{\cpPartRange}{%
+  \ifnum\value{part}=\numexpr\cpVolumeCount+\cpPartOffset+1\relax\else
   \ifcase\value{part}\relax
-  \or 1--6\or 7--10\or 11--17\fi}
+  \or 1--6\or 7--10\or 11--17\or 18--22\or 23--27\or 28--32\or 33--37\fi
+  \fi}
 
 \newcommand{\cpPartAfter}{%
   \par\vspace{17pt}{\color{cpAmber}\rule{28pt}{2.2pt}}%
   \par\vspace{24pt}\cpPartOrnament%
+  % The appendices part is not a volume, so it carries no chapter range.
+  \ifnum\value{part}=\numexpr\cpVolumeCount+\cpPartOffset+1\relax\else
   \par\vspace{14pt}{\sffamily\footnotesize\color{cpSlate}%
-    \MakeUppercase{Chapters \cpPartRange}}}
+    \MakeUppercase{Chapters \cpPartRange}}%
+  \fi}
 
 % Front-matter headings open on the next page (not necessarily a recto) so
 % that the roman-numbered front matter does not fill with blank versos.
