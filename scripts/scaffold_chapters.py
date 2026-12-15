@@ -2,18 +2,22 @@
 """Generate the catalogue, volume openers, chapter stubs, appendices, and
 running order for *Embedded Systems with CAN and RTOS*.
 
-The book is organised as three volumes:
+The book is organised as seven volumes:
 
-    Volume I   — Bare Metal Foundations      chapters 1–6
-    Volume II  — RTOS Safety                 chapters 7–10
-    Volume III — CAN Protocols               chapters 11–17
+    Volume I   — Bare Metal Foundations             chapters 1–6
+    Volume II  — RTOS Safety                        chapters 7–10
+    Volume III — CAN Protocols                      chapters 11–17
+    Volume IV  — Board-Level Serial Protocols       chapters 18–22
+    Volume V   — Industrial Fieldbuses              chapters 23–27
+    Volume VI  — Deterministic Industrial Ethernet  chapters 28–32
+    Volume VII — Automotive, Safety & Wireless      chapters 33–37
 
 Running
 
     python3 scripts/scaffold_chapters.py
 
-regenerates the Markdown scaffolds and ``book/contents.txt`` from the catalogue
-in this file. A chapter that has been written by hand (its draft note has been
+regenerates the Markdown scaffolds, ``book/contents.txt``, and the two
+print-edition manifests from the catalogue in this file. A chapter that has been written by hand (its draft note has been
 removed) is never replaced unless ``--force`` is passed.
 
 Usage
