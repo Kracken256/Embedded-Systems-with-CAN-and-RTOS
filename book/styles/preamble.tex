@@ -10,6 +10,7 @@
 %    * TeX Gyre Pagella        — body text            (GUST Font License)
 %    * TeX Gyre Heros          — headings & UI labels (GUST Font License)
 %    * JetBrains Mono NF       — code                 (SIL OFL 1.1)
+%                                chosen by `mono-font:` in book/metadata.yaml
 %    * TeX Gyre Pagella Math   — mathematics          (GUST Font License)
 % ===========================================================================
 
@@ -22,25 +23,25 @@
 %            so no tinted panel can turn into a grey block on press. Structure
 %            is carried by solid black keylines, hairline greys and the weight
 %            and case of the type instead.
-\providecommand{\cpMode}{color}
-\newif\ifcpMono
-\edef\cpModeStr{\cpMode}
-\def\cpMonoStr{mono}
-\ifx\cpModeStr\cpMonoStr \cpMonotrue \else \cpMonofalse \fi
+\providecommand{\bkMode}{color}
+\newif\ifbkMono
+\edef\bkModeStr{\bkMode}
+\def\bkMonoStr{mono}
+\ifx\bkModeStr\bkMonoStr \bkMonotrue \else \bkMonofalse \fi
 
 % Corner radius for boxes: a soft modern edge in colour, dead sharp in mono
 % where a rounded tint would only read as a smudge.
-\ifcpMono \def\cpArc{0pt} \else \def\cpArc{2pt} \fi
+\ifbkMono \def\bkArc{0pt} \else \def\bkArc{2pt} \fi
 
 % ------------------------------ BODY TYPE SIZE -----------------------------
-% \cpBodyPt, from book/config.env (CP_BODY_PT), is the size of the body text;
-% \cpClassPt is the nearest size the standard classes offer, which build.sh
+% \bkBodyPt, from book/config.env (BK_BODY_PT), is the size of the body text;
+% \bkClassPt is the nearest size the standard classes offer, which build.sh
 % passes as the class option. At a standard size the class's own size
 % definitions are used; a fractional size (9.5 pt) is generated on top of the
 % nearest standard one by the fontsize package.
 %
 % The design's reference size is 11 pt, and every explicit size below is written
-% in *design points* through \cpfontsize: \cpfontsize{12.5}{15} is the 12.5/15 pt
+% in *design points* through \bkfontsize: \bkfontsize{12.5}{15} is the 12.5/15 pt
 % section head of the 11 pt design, and it comes out at 11.4/13.6 pt when the
 % body is set to 10 pt. One number therefore scales the whole hierarchy — body,
 % headings, callout titles, listings, the front matter — instead of the body text
@@ -49,15 +50,15 @@
 % Whitespace is deliberately not scaled. Title spacing, box padding and rule
 % weights are optical at press size, and holding them fixed keeps the boxes and
 % tables at the geometry they were tested at.
-\providecommand{\cpBodyPt}{11}
-\providecommand{\cpClassPt}{11}
-\ifdim\cpBodyPt pt=\cpClassPt pt\relax\else
+\providecommand{\bkBodyPt}{11}
+\providecommand{\bkClassPt}{11}
+\ifdim\bkBodyPt pt=\bkClassPt pt\relax\else
   \usepackage{fontsize}
   % 1.236 is the leading ratio the design is drawn with (11 pt on 13.6 pt).
-  \changefontsize[\fpeval{1.236*\cpBodyPt}]{\cpBodyPt}%
+  \changefontsize[\fpeval{1.236*\bkBodyPt}]{\bkBodyPt}%
 \fi
-\newcommand{\cpfontsize}[2]{%
-  \fontsize{\fpeval{#1*\cpBodyPt/11}}{\fpeval{#2*\cpBodyPt/11}}\selectfont}
+\newcommand{\bkfontsize}[2]{%
+  \fontsize{\fpeval{#1*\bkBodyPt/11}}{\fpeval{#2*\bkBodyPt/11}}\selectfont}
 
 % ------------------------------- FONTS -------------------------------------
 \usepackage{fontspec}
@@ -65,14 +66,39 @@
 
 \setmainfont{TeX Gyre Pagella}[Numbers=Lining, Scale=1.0]
 \setsansfont{TeX Gyre Heros}[Scale=0.94]
-\setmonofont{JetBrainsMono Nerd Font}[Scale=0.78]
+% \bkMonoFont is defined by book/book-template.tex from `mono-font:` in
+% book/metadata.yaml (the design face is JetBrains Mono with the Nerd Font
+% patch). JetBrains Mono is a touch wider than Pagella at the same nominal
+% size, hence the 0.78 scale.
+\setmonofont{\bkMonoFont}[Scale=0.78]
 
 \usepackage{amsmath}
 \usepackage{unicode-math}
 \setmathfont{TeX Gyre Pagella Math}
+% Pandoc renders Markdown task-list checkboxes (`- [ ] …`) as
+% \item[$\square$] — an amssymb command that unicode-math does not define.
+% Alias it to the Unicode white square so the checklists print a box.
+\providecommand{\square}{\mdlgwhtsquare}
+
+% --------------------------- GLYPH FALLBACKS -------------------------------
+% check_fonts.py (./scripts/preflight.sh) asserts that every non-ASCII glyph in
+% the manuscript is covered by the configured fonts. Pagella lacks a few prose
+% glyphs, so the known exceptions are patched here with \newunicodechar; extend
+% this list whenever the guard reports a new uncovered character.
+\usepackage{newunicodechar}
+% ⁵ (U+2075 SUPERSCRIPT FIVE) is synthesized from an ordinary 5 because Pagella
+% has no superscript-five glyph (e.g. "2–3 × 10⁵ V/cm").
+\newunicodechar{⁵}{\textsuperscript{5}}
+% ⁻ (U+207B SUPERSCRIPT MINUS) is synthesized from a minus sign because
+% neither Pagella nor JetBrains Mono has the glyph (e.g. "bit⁻¹").
+\newunicodechar{⁻}{\textsuperscript{−}}
+% ► ◄ ▼ (U+25BA/25C4/25BC): pull from DejaVu Sans rather than emit a tofu box.
+\newunicodechar{►}{{\fontspec{DejaVu Sans}►}}
+\newunicodechar{◄}{{\fontspec{DejaVu Sans}◄}}
+\newunicodechar{▼}{{\fontspec{DejaVu Sans}▼}}
 
 % ------------------------------ GEOMETRY -----------------------------------
-% The page size is \cpTrimW x \cpTrimH inches, supplied from book/config.env by
+% The page size is \bkTrimW x \bkTrimH inches, supplied from book/config.env by
 % build.sh through the template (see book/book-template.tex). geometry applies
 % it here rather than through a class option, because the standard classes do
 % not understand "paper=W:H".
@@ -94,7 +120,7 @@
 % the 10 pt body). A different trim wants all of this re-checked, not just the
 % page size.
 \usepackage[
-  paperwidth=\cpTrimW in, paperheight=\cpTrimH in,
+  paperwidth=\bkTrimW in, paperheight=\bkTrimH in,
   inner=1.00in, outer=0.75in,
   top=0.85in, bottom=0.95in,
   headheight=22pt, headsep=13pt, footskip=26pt
@@ -107,30 +133,30 @@
 % warm tints that make the colour edition feel inviting would otherwise print
 % as exactly the grey shadows we are trying to avoid.
 \usepackage[table]{xcolor}
-\ifcpMono
-  \definecolor{cpInk}{HTML}{000000}      % body text
-  \definecolor{cpNavy}{HTML}{000000}     % headings and solid title bands
-  \definecolor{cpIndigo}{HTML}{111111}   % secondary headings / inline code
-  \definecolor{cpTeal}{HTML}{000000}     % primary accent -> solid black
-  \definecolor{cpAmber}{HTML}{000000}    % secondary accent -> solid black
-  \definecolor{cpRust}{HTML}{000000}     % pitfalls -> solid black
-  \definecolor{cpSlate}{HTML}{4A4A4A}    % meta text, running heads
-  \definecolor{cpPaper}{HTML}{FFFFFF}    % boxes: no fill
-  \definecolor{cpPaperDeep}{HTML}{FFFFFF}% tables: no zebra fill
-  \definecolor{cpCode}{HTML}{FFFFFF}     % code blocks: no fill
-  \definecolor{cpRule}{HTML}{A6A6A6}     % hairlines
+\ifbkMono
+  \definecolor{bkInk}{HTML}{000000}      % body text
+  \definecolor{bkNavy}{HTML}{000000}     % headings and solid title bands
+  \definecolor{bkIndigo}{HTML}{111111}   % secondary headings / inline code
+  \definecolor{bkTeal}{HTML}{000000}     % primary accent -> solid black
+  \definecolor{bkAmber}{HTML}{000000}    % secondary accent -> solid black
+  \definecolor{bkRust}{HTML}{000000}     % pitfalls -> solid black
+  \definecolor{bkSlate}{HTML}{4A4A4A}    % meta text, running heads
+  \definecolor{bkPaper}{HTML}{FFFFFF}    % boxes: no fill
+  \definecolor{bkPaperDeep}{HTML}{FFFFFF}% tables: no zebra fill
+  \definecolor{bkCode}{HTML}{FFFFFF}     % code blocks: no fill
+  \definecolor{bkRule}{HTML}{A6A6A6}     % hairlines
 \else
-  \definecolor{cpInk}{HTML}{101828}      % near-black navy — body text
-  \definecolor{cpNavy}{HTML}{16233F}     % headings
-  \definecolor{cpIndigo}{HTML}{2B3A67}   % secondary headings / info boxes
-  \definecolor{cpTeal}{HTML}{0E6E62}     % primary accent — signal green
-  \definecolor{cpAmber}{HTML}{B4771A}    % secondary accent / caution
-  \definecolor{cpRust}{HTML}{9C3B24}     % pitfalls
-  \definecolor{cpSlate}{HTML}{5B6472}    % meta text, running heads
-  \definecolor{cpPaper}{HTML}{F4F1E9}    % warm tint for boxes
-  \definecolor{cpPaperDeep}{HTML}{EBE6DA}% table zebra stripe
-  \definecolor{cpCode}{HTML}{F5F4EF}     % code block background
-  \definecolor{cpRule}{HTML}{CFC8B8}     % hairlines
+  \definecolor{bkInk}{HTML}{101828}      % near-black navy — body text
+  \definecolor{bkNavy}{HTML}{16233F}     % headings
+  \definecolor{bkIndigo}{HTML}{2B3A67}   % secondary headings / info boxes
+  \definecolor{bkTeal}{HTML}{0E6E62}     % primary accent — signal green
+  \definecolor{bkAmber}{HTML}{B4771A}    % secondary accent / caution
+  \definecolor{bkRust}{HTML}{9C3B24}     % pitfalls
+  \definecolor{bkSlate}{HTML}{5B6472}    % meta text, running heads
+  \definecolor{bkPaper}{HTML}{F4F1E9}    % warm tint for boxes
+  \definecolor{bkPaperDeep}{HTML}{EBE6DA}% table zebra stripe
+  \definecolor{bkCode}{HTML}{F5F4EF}     % code block background
+  \definecolor{bkRule}{HTML}{CFC8B8}     % hairlines
 \fi
 
 % --------------------------- TEXT MICROTYPOGRAPHY --------------------------
@@ -155,7 +181,7 @@
 
 \usepackage{graphicx}
 \usepackage{caption}
-\captionsetup{font=small, labelfont={sf,bf,color=cpNavy}, labelsep=period,
+\captionsetup{font=small, labelfont={sf,bf,color=bkNavy}, labelsep=period,
   skip=6pt}
 \graphicspath{{assets/}{assets/figures/}{book/figures/}}
 
@@ -171,13 +197,13 @@
 \setlength{\belowrulesep}{0pt}
 \setlength{\heavyrulewidth}{0.9pt}
 \setlength{\lightrulewidth}{0.35pt}
-\arrayrulecolor{cpRule}
-\renewcommand{\toprule}{\arrayrulecolor{cpNavy}\specialrule{1.1pt}{0pt}{0pt}\arrayrulecolor{cpRule}}
+\arrayrulecolor{bkRule}
+\renewcommand{\toprule}{\arrayrulecolor{bkNavy}\specialrule{1.1pt}{0pt}{0pt}\arrayrulecolor{bkRule}}
 \renewcommand{\midrule}{\specialrule{0.35pt}{0.4em}{0.4em}}
 \renewcommand{\bottomrule}{\specialrule{1.1pt}{0pt}{0pt}}
 % Zebra striping: colour only. The mono interior relies on the rules alone, so
 % that no grey band can print.
-\ifcpMono \else \rowcolors{1}{}{cpPaper} \fi
+\ifbkMono \else \rowcolors{1}{}{bkPaper} \fi
 \setlength{\tabcolsep}{3pt}
 
 % ------------------------------ CODE BLOCKS --------------------------------
@@ -219,9 +245,9 @@
 \renewenvironment{Shaded}{%
   \leavevmode%
   \begin{tcolorbox}[
-    enhanced, breakable, arc=\cpArc,
-    colback=cpCode, colframe=cpCode, boxrule=0pt,
-    borderline west={2.4pt}{0pt}{cpTeal!55},
+    enhanced, breakable, arc=\bkArc,
+    colback=bkCode, colframe=bkCode, boxrule=0pt,
+    borderline west={2.4pt}{0pt}{bkTeal!55},
     left=7pt, right=7pt, top=5pt, bottom=5pt,
     before skip=9pt, after skip=9pt,
   ]%
@@ -237,18 +263,18 @@
 \pagestyle{fancy}
 \fancyhf{}
 \renewcommand{\headrulewidth}{0pt}
-\fancyhead[LE]{\sffamily\footnotesize\color{cpSlate}\thepage}
-\fancyhead[RE]{\sffamily\footnotesize\color{cpSlate}\nouppercase{\leftmark}}
-\fancyhead[LO]{\sffamily\footnotesize\color{cpSlate}\nouppercase{\rightmark}}
-\fancyhead[RO]{\sffamily\footnotesize\color{cpSlate}\thepage}
+\fancyhead[LE]{\sffamily\footnotesize\color{bkSlate}\thepage}
+\fancyhead[RE]{\sffamily\footnotesize\color{bkSlate}\nouppercase{\leftmark}}
+\fancyhead[LO]{\sffamily\footnotesize\color{bkSlate}\nouppercase{\rightmark}}
+\fancyhead[RO]{\sffamily\footnotesize\color{bkSlate}\thepage}
 \renewcommand{\headrule}{%
-  \hbox to\headwidth{\color{cpRule}\leaders\hrule height 0.4pt\hfill}}
+  \hbox to\headwidth{\color{bkRule}\leaders\hrule height 0.4pt\hfill}}
 
 \fancypagestyle{plain}{%
   \fancyhf{}%
   \renewcommand{\headrulewidth}{0pt}%
   \renewcommand{\headrule}{}%
-  \fancyfoot[C]{\sffamily\footnotesize\color{cpSlate}\thepage}%
+  \fancyfoot[C]{\sffamily\footnotesize\color{bkSlate}\thepage}%
 }
 
 % Running heads: chapter on the verso, section on the recto.
@@ -259,63 +285,63 @@
 \usepackage{titlesec}
 \setcounter{secnumdepth}{2}
 
-\newcommand{\cpTitleRule}{%
-  {\color{cpAmber}\rule{46pt}{2.6pt}}%
+\newcommand{\bkTitleRule}{%
+  {\color{bkAmber}\rule{46pt}{2.6pt}}%
   \hspace{7pt}%
-  {\color{cpRule}\rule{\dimexpr\linewidth-53pt\relax}{0.6pt}}}
+  {\color{bkRule}\rule{\dimexpr\linewidth-53pt\relax}{0.6pt}}}
 
 \titleformat{\part}[display]
   {\normalfont\sffamily\centering}
-  {\color{cpTeal}\bfseries\cpfontsize{9.5}{12}\selectfont
+  {\color{bkTeal}\bfseries\bkfontsize{9.5}{12}\selectfont
    \MakeUppercase{\partname}\enspace\thepart}
   {19pt}
-  {\color{cpNavy}\bfseries\cpfontsize{26}{31}\selectfont}
-  [{\cpPartAfter}]
+  {\color{bkNavy}\bfseries\bkfontsize{26}{31}\selectfont}
+  [{\bkPartAfter}]
 \titlespacing*{\part}{0pt}{104pt}{0pt}
 
 \titleformat{\chapter}[display]
   {\normalfont\sffamily}
-  {\filright\color{cpTeal!40}\bfseries\cpfontsize{44}{44}\selectfont\thechapter}
+  {\filright\color{bkTeal!40}\bfseries\bkfontsize{44}{44}\selectfont\thechapter}
   {-16pt}
-  {\filright\color{cpNavy}\bfseries\cpfontsize{20}{24}\selectfont}
-  [{\vspace{9pt}\cpTitleRule}]
+  {\filright\color{bkNavy}\bfseries\bkfontsize{20}{24}\selectfont}
+  [{\vspace{9pt}\bkTitleRule}]
 \titlespacing*{\chapter}{0pt}{4pt}{26pt}
 
 \titleformat{name=\chapter,numberless}[display]
   {\normalfont\sffamily}
   {}
   {0pt}
-  {\filright\color{cpNavy}\bfseries\cpfontsize{20}{24}\selectfont}
-  [{\vspace{9pt}\cpTitleRule}]
+  {\filright\color{bkNavy}\bfseries\bkfontsize{20}{24}\selectfont}
+  [{\vspace{9pt}\bkTitleRule}]
 \titlespacing*{name=\chapter,numberless}{0pt}{4pt}{24pt}
 
 \titleformat{\section}
-  {\normalfont\sffamily\bfseries\cpfontsize{12.5}{15}\selectfont\color{cpNavy}}
+  {\normalfont\sffamily\bfseries\bkfontsize{12.5}{15}\selectfont\color{bkNavy}}
   {\thesection}{0.7em}{}
 \titlespacing*{\section}{0pt}{17pt}{6pt}
 
 \titleformat{\subsection}
-  {\normalfont\sffamily\bfseries\cpfontsize{11}{13}\selectfont\color{cpInk}}
+  {\normalfont\sffamily\bfseries\bkfontsize{11}{13}\selectfont\color{bkInk}}
   {\thesubsection}{0.6em}{}
 \titlespacing*{\subsection}{0pt}{13pt}{4pt}
 
 \titleformat{\subsubsection}[runin]
-  {\normalfont\sffamily\bfseries\cpfontsize{10}{12}\selectfont\color{cpTeal}}
+  {\normalfont\sffamily\bfseries\bkfontsize{10}{12}\selectfont\color{bkTeal}}
   {}{0pt}{}[\enspace]
 
 % ------------------------------ TABLE OF CONTENTS --------------------------
 \usepackage{tocloft}
-\renewcommand{\cfttoctitlefont}{\sffamily\bfseries\color{cpNavy}\cpfontsize{20}{24}\selectfont}
+\renewcommand{\cfttoctitlefont}{\sffamily\bfseries\color{bkNavy}\bkfontsize{20}{24}\selectfont}
 \renewcommand{\cftaftertoctitle}{%
-  \par\vspace{9pt}{\color{cpAmber}\rule{\linewidth}{1.6pt}}}
+  \par\vspace{9pt}{\color{bkAmber}\rule{\linewidth}{1.6pt}}}
 \setlength{\cftbeforetoctitleskip}{4pt}
 \setlength{\cftaftertoctitleskip}{22pt}
-\renewcommand{\cftpartfont}{\sffamily\bfseries\color{cpNavy}\large}
-\renewcommand{\cftpartpagefont}{\sffamily\bfseries\color{cpNavy}\large}
-\renewcommand{\cftpartleader}{\hspace{0.6em}\color{cpRule}\cftdotfill{\cftdotsep}}
-\renewcommand{\cftchapfont}{\sffamily\color{cpInk}}
-\renewcommand{\cftchappagefont}{\sffamily\color{cpSlate}}
-\renewcommand{\cftchapleader}{\hspace{0.55em}\color{cpRule}\cftdotfill{\cftdotsep}}
+\renewcommand{\cftpartfont}{\sffamily\bfseries\color{bkNavy}\large}
+\renewcommand{\cftpartpagefont}{\sffamily\bfseries\color{bkNavy}\large}
+\renewcommand{\cftpartleader}{\hspace{0.6em}\color{bkRule}\cftdotfill{\cftdotsep}}
+\renewcommand{\cftchapfont}{\sffamily\color{bkInk}}
+\renewcommand{\cftchappagefont}{\sffamily\color{bkSlate}}
+\renewcommand{\cftchapleader}{\hspace{0.55em}\color{bkRule}\cftdotfill{\cftdotsep}}
 \setlength{\cftbeforepartskip}{20pt}
 \setlength{\cftbeforechapskip}{5pt}
 \setlength{\cftpartindent}{0pt}
@@ -325,27 +351,27 @@
 % --------------------------- CALLOUT BOXES ---------------------------------
 % Fenced divs in the markdown are mapped onto these environments by
 % book/filters/boxes.lua. Two flavours:
-%   cpbox       — tinted body, coloured title text, hairline under the title
-%   cpboxsolid  — solid accent title band (used for the signature "Design card")
+%   bkbox       — tinted body, coloured title text, hairline under the title
+%   bkboxsolid  — solid accent title band (used for the signature "Design card")
 %
 % The chrome is identical in both modes; the palette does the work. In mono the
 % left keyline and the solid title band turn to pure black on white, which is
 % what keeps a black-ink printing crisp instead of muddy.
 \tcbset{
-  cpbox/.style={
-    enhanced, breakable, arc=\cpArc,
-    colback=cpPaper, colframe=#1, boxrule=0pt,
+  bkbox/.style={
+    enhanced, breakable, arc=\bkArc,
+    colback=bkPaper, colframe=#1, boxrule=0pt,
     borderline west={3pt}{0pt}{#1},
     left=10pt, right=10pt, top=7pt, bottom=8pt,
     before skip=11pt, after skip=11pt,
-    colbacktitle=cpPaper, coltitle=#1, titlerule=0.5pt,
+    colbacktitle=bkPaper, coltitle=#1, titlerule=0.5pt,
     fonttitle=\sffamily\bfseries\footnotesize,
     toptitle=3.5pt, bottomtitle=4pt, lefttitle=10pt, righttitle=10pt,
   },
-  cpboxsolid/.style={
-    enhanced, breakable, arc=\cpArc,
-    colback=cpPaper, colframe=#1, boxrule=0pt,
-    borderline west={3.4pt}{0pt}{cpAmber},
+  bkboxsolid/.style={
+    enhanced, breakable, arc=\bkArc,
+    colback=bkPaper, colframe=#1, boxrule=0pt,
+    borderline west={3.4pt}{0pt}{bkAmber},
     left=10pt, right=10pt, top=8pt, bottom=8pt,
     before skip=12pt, after skip=12pt,
     colbacktitle=#1, coltitle=white, titlerule=0pt,
@@ -354,33 +380,33 @@
   },
 }
 
-\newtcolorbox{patterncard}[1][Design invariant]{cpboxsolid=cpNavy, title={#1}}
-\newtcolorbox{insight}[1][Key insight]{cpbox=cpTeal, title={#1}}
-\newtcolorbox{pitfall}[1][Pitfall]{cpbox=cpRust, title={#1}}
-\newtcolorbox{practice}[1][Practice]{cpbox=cpIndigo, title={#1}}
-\newtcolorbox{solution}[1][Solution]{cpbox=cpIndigo, title={#1}}
-\newtcolorbox{notebox}[1][Note]{cpbox=cpSlate, title={#1}}
-\newtcolorbox{checkpoint}[1][Checkpoint]{cpbox=cpAmber, title={#1}}
-\newtcolorbox{complexity}[1][Resource budget]{cpbox=cpNavy, title={#1}}
-\newtcolorbox{partintro}[1][About this part]{cpboxsolid=cpTeal, title={#1}}
-\newtcolorbox{draftnote}{cpbox=cpSlate, colback=white, borderline west={0pt}{0pt}{white},
+\newtcolorbox{patterncard}[1][Design invariant]{bkboxsolid=bkNavy, title={#1}}
+\newtcolorbox{insight}[1][Key insight]{bkbox=bkTeal, title={#1}}
+\newtcolorbox{pitfall}[1][Pitfall]{bkbox=bkRust, title={#1}}
+\newtcolorbox{practice}[1][Practice]{bkbox=bkIndigo, title={#1}}
+\newtcolorbox{solution}[1][Solution]{bkbox=bkIndigo, title={#1}}
+\newtcolorbox{notebox}[1][Note]{bkbox=bkSlate, title={#1}}
+\newtcolorbox{checkpoint}[1][Checkpoint]{bkbox=bkAmber, title={#1}}
+\newtcolorbox{complexity}[1][Resource budget]{bkbox=bkNavy, title={#1}}
+\newtcolorbox{partintro}[1][About this part]{bkboxsolid=bkTeal, title={#1}}
+\newtcolorbox{draftnote}{bkbox=bkSlate, colback=white, borderline west={0pt}{0pt}{white},
   title={\textnormal{\itshape Draft status}}, titlerule=0pt, left=0pt, right=0pt}
 
 % A one-line "Chapter 04 · Part I · CPU …" strapline under chapter titles.
 \newenvironment{chaptermeta}{%
   \par\addvspace{2pt}\begingroup
-  \sffamily\footnotesize\color{cpSlate}\noindent\ignorespaces
+  \sffamily\footnotesize\color{bkSlate}\noindent\ignorespaces
 }{%
   \par\endgroup\addvspace{7pt}%
-  \noindent{\color{cpRule}\rule{\linewidth}{0.5pt}}\par\addvspace{13pt}%
+  \noindent{\color{bkRule}\rule{\linewidth}{0.5pt}}\par\addvspace{13pt}%
 }
 
 % ------------------------------ INLINE CODE --------------------------------
-\renewcommand{\texttt}[1]{{\color{cpIndigo}\cpfontsize{9.3}{11}\selectfont\ttfamily #1}}
+\renewcommand{\texttt}[1]{{\color{bkIndigo}\bkfontsize{9.3}{11}\selectfont\ttfamily #1}}
 
 % ------------------------------- QUOTATIONS --------------------------------
 \usepackage{etoolbox}
-\AtBeginEnvironment{quote}{\small\itshape\color{cpInk}}
+\AtBeginEnvironment{quote}{\small\itshape\color{bkInk}}
 % Tables sit one size smaller than the body text: it buys the columns room and
 % keeps wide reference tables readable.
 \AtBeginEnvironment{longtable}{\footnotesize\renewcommand{\arraystretch}{1.1}\let\raggedright\RaggedRight\hyphenpenalty=100 \exhyphenpenalty=100 \emergencystretch=2em}
@@ -390,10 +416,10 @@
   bookmarksnumbered=false,bookmarksopenlevel=1]{hyperref}
 \hypersetup{
   colorlinks=true,
-  linkcolor=cpTeal,
-  citecolor=cpTeal,
-  urlcolor=cpIndigo,
-  filecolor=cpIndigo,
+  linkcolor=bkTeal,
+  citecolor=bkTeal,
+  urlcolor=bkIndigo,
+  filecolor=bkIndigo,
   linktoc=page,
   pdfborder={0 0 0},
 }
@@ -405,33 +431,35 @@
 
 % --------------------------- PART-PAGE ORNAMENTS ---------------------------
 % Artwork is generated by scripts/build_cover.py. `cover` writes a colour set to
-% assets/art/ and a pure black line-art set to assets/art/mono/, so the mono
-% interior gets crisp black marks rather than screened-down colour.
-\newcommand{\cpArtPath}[1]{\ifcpMono mono/#1\else #1\fi}
+% \bkArtDir and a pure black line-art set to \bkArtDir/mono/, so the mono
+% interior gets crisp black marks rather than screened-down colour. The artwork
+% directory itself is a metadata knob (\bkArtDir), set per edition by build.sh.
+\newcommand{\bkArtPath}[1]{\ifbkMono mono/#1\else #1\fi}
 
-\newcommand{\cpincludeart}[2]{%
-  \IfFileExists{assets/art/\cpArtPath{#1}.png}%
-    {\includegraphics[width=#2]{assets/art/\cpArtPath{#1}.png}}{}}
+\newcommand{\bkincludeart}[2]{%
+  \IfFileExists{\bkArtDir/\bkArtPath{#1}.png}%
+    {\includegraphics[width=#2]{\bkArtDir/\bkArtPath{#1}.png}}{}}
 
-% The title page uses the same mode-aware path.
-\newcommand{\cpTitleMotif}[1]{%
-  \IfFileExists{assets/art/\cpArtPath{title-motif}.png}%
-    {\includegraphics[width=#1]{assets/art/\cpArtPath{title-motif}.png}}%
-    {{\color{cpRule}\rule{1.4in}{0.5pt}}}}
+% The title page uses the same mode-aware path, and falls back to a rule when
+% the artwork has not been generated yet.
+\newcommand{\bkTitleMotif}[1]{%
+  \IfFileExists{\bkArtDir/\bkArtPath{title-motif}.png}%
+    {\includegraphics[width=#1]{\bkArtDir/\bkArtPath{title-motif}.png}}%
+    {{\color{bkRule}\rule{1.4in}{0.5pt}}}}
 
-\newcommand{\cpPartOrnament}{%
-  \ifnum\value{part}=\numexpr\cpVolumeCount+\cpPartOffset+1\relax
-    \cpincludeart{title-motif}{2.55in}%
+\newcommand{\bkPartOrnament}{%
+  \ifnum\value{part}=\numexpr\bkVolumeCount+\bkPartOffset+1\relax
+    \bkincludeart{title-motif}{2.55in}%
   \else
   \ifcase\value{part}\relax
-  \or\cpincludeart{part-01-bare-metal}{2.55in}%
-  \or\cpincludeart{part-02-rtos-safety}{2.55in}%
-  \or\cpincludeart{part-03-can-protocols}{2.55in}%
-  \or\cpincludeart{part-04-board-level-serial}{2.55in}%
-  \or\cpincludeart{part-05-industrial-fieldbuses}{2.55in}%
-  \or\cpincludeart{part-06-industrial-ethernet}{2.55in}%
-  \or\cpincludeart{part-07-automotive-safety-wireless}{2.55in}%
-  \else\cpincludeart{title-motif}{2.55in}%
+  \or\bkincludeart{part-01-bare-metal}{2.55in}%
+  \or\bkincludeart{part-02-rtos-safety}{2.55in}%
+  \or\bkincludeart{part-03-can-protocols}{2.55in}%
+  \or\bkincludeart{part-04-board-level-serial}{2.55in}%
+  \or\bkincludeart{part-05-industrial-fieldbuses}{2.55in}%
+  \or\bkincludeart{part-06-industrial-ethernet}{2.55in}%
+  \or\bkincludeart{part-07-automotive-safety-wireless}{2.55in}%
+  \else\bkincludeart{title-motif}{2.55in}%
   \fi\fi}
 
 % Part pages carry no folio.
@@ -441,32 +469,32 @@
 % Pandoc wraps every heading in \hypertarget{...}{...}, which enters horizontal
 % mode, so a \part immediately after front-matter prose would abort the run.
 % End the pending paragraph defensively before every part and chapter.
-\let\cpOrigPart\part
-\def\part{\par\cpOrigPart}
-\let\cpOrigChapter\chapter
-\def\chapter{\par\cpOrigChapter}
+\let\bkOrigPart\part
+\def\part{\par\bkOrigPart}
+\let\bkOrigChapter\chapter
+\def\chapter{\par\bkOrigChapter}
 
 % Decorative rule + procedural artwork under a part title (used by titlesec's
 % "after" hook, which cannot contain \par directly).
-\newcommand{\cpPartRange}{%
-  \ifnum\value{part}=\numexpr\cpVolumeCount+\cpPartOffset+1\relax\else
+\newcommand{\bkPartRange}{%
+  \ifnum\value{part}=\numexpr\bkVolumeCount+\bkPartOffset+1\relax\else
   \ifcase\value{part}\relax
   \or 1--6\or 7--10\or 11--17\or 18--22\or 23--27\or 28--32\or 33--37\fi
   \fi}
 
-\newcommand{\cpPartAfter}{%
-  \par\vspace{17pt}{\color{cpAmber}\rule{28pt}{2.2pt}}%
-  \par\vspace{24pt}\cpPartOrnament%
+\newcommand{\bkPartAfter}{%
+  \par\vspace{17pt}{\color{bkAmber}\rule{28pt}{2.2pt}}%
+  \par\vspace{24pt}\bkPartOrnament%
   % The appendices part is not a volume, so it carries no chapter range.
-  \ifnum\value{part}=\numexpr\cpVolumeCount+\cpPartOffset+1\relax\else
-  \par\vspace{14pt}{\sffamily\footnotesize\color{cpSlate}%
-    \MakeUppercase{Chapters \cpPartRange}}%
+  \ifnum\value{part}=\numexpr\bkVolumeCount+\bkPartOffset+1\relax\else
+  \par\vspace{14pt}{\sffamily\footnotesize\color{bkSlate}%
+    \MakeUppercase{Chapters \bkPartRange}}%
   \fi}
 
 % Front-matter headings open on the next page (not necessarily a recto) so
 % that the roman-numbered front matter does not fill with blank versos.
-\newcommand{\cpchapterstar}[1]{%
-  \let\cpSavedClearDoublePage\cleardoublepage
+\newcommand{\bkchapterstar}[1]{%
+  \let\bkSavedClearDoublePage\cleardoublepage
   \let\cleardoublepage\clearpage
   \chapter*{#1}%
-  \let\cleardoublepage\cpSavedClearDoublePage}
+  \let\cleardoublepage\bkSavedClearDoublePage}

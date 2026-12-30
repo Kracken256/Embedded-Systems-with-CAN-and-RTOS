@@ -97,7 +97,7 @@ function Div(el)
 
   -- HTML / EPUB: keep the div, tag it for CSS, and render the title as a
   -- first paragraph so the stylesheet can style it.
-  el.classes = { "cpbox", class }
+  el.classes = { "bkbox", class }
   if title and title ~= "" then
     local first = pandoc.Para({ pandoc.Strong(pandoc.read(title).blocks[1].content) })
     table.insert(el.content, 1, first)

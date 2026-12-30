@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate an interior PDF against Amazon KDP paperback requirements.
 
-    python3 scripts/kdp_interior_check.py dist/the-coding-patterns-playbook-color.pdf
+    python3 scripts/kdp_interior_check.py dist/embedded-systems-can-rtos-book-one-color.pdf
 
 Checks performed (each one maps to a KDP submission rule):
 
@@ -38,10 +38,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from book_config import load_config  # noqa: E402
 
 _CONFIG = load_config()
-TRIM_W_IN = float(_CONFIG.get("CP_TRIM_W", "8"))
-TRIM_H_IN = float(_CONFIG.get("CP_TRIM_H", "10"))
-DEFAULT_PAPER = _CONFIG.get("CP_PAPER", "white")
-BODY_PT = _CONFIG.get("CP_BODY_PT", "11")
+TRIM_W_IN = float(_CONFIG.get("BK_TRIM_W", "8"))
+TRIM_H_IN = float(_CONFIG.get("BK_TRIM_H", "10"))
+DEFAULT_PAPER = _CONFIG.get("BK_PAPER", "white")
+BODY_PT = _CONFIG.get("BK_BODY_PT", "10")
 
 TRIM_W_PT = TRIM_W_IN * 72
 TRIM_H_PT = TRIM_H_IN * 72

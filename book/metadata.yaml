@@ -1,8 +1,11 @@
 ---
 # ---------------------------------------------------------------------------
 # Single source of truth for book-level metadata.
-# These values feed the LaTeX title page, running heads, PDF metadata,
-# the EPUB title page, and the KDP cover generator.
+# These values feed the LaTeX title pages, the running heads, the PDF
+# metadata, the EPUB title page, and the KDP cover generator. build.sh passes
+# this file to pandoc as a metadata file; per-edition overrides, if any, live
+# beside it as book/metadata-<edition>.yaml (read after this file, so they
+# win).
 # ---------------------------------------------------------------------------
 title: "Embedded Systems with CAN and RTOS"
 subtitle: "A Practical Guide to Real-Time Firmware, CAN Networking, and Concurrent System Design"
@@ -13,11 +16,35 @@ edition: "First Edition"
 copyright-year: "2026"
 # Paperback ISBN-13. This is an example allocation with a valid EAN-13 check
 # digit; replace it with the publisher-assigned ISBN before retail release.
+# Book One and Book Two carry their own ISBNs in their override files.
 isbn-paperback: "978-1-2345-6789-7"
-language: "C++20"
+# Back-cover copy for scripts/build_cover.py: a headline, then one paragraph
+# of body copy per blank line. Both keys are optional; without them the cover
+# falls back to the tagline and a built-in blurb.
+back-headline: "Make the worst case visible before the hardware does."
+back-copy: |
+  A real-time system is not fast. It is predictable. This book treats the worst case as the primary object of design: the interrupt that must arrive, the task that must complete, and the frame that must win arbitration before the deadline expires.
+
+  The material is organised into seven volumes, from the machine-level contract of Volume I through the RTOS kernel, the CAN and serial protocol stacks, the industrial fieldbuses, deterministic Ethernet, and the automotive, safety, and wireless buses of Volume VII. Appendices gather the register maps, the worked solutions, and the comparison matrix.
+
+  Every chapter states a problem, isolates the invariant that solves it, implements the mechanism in freestanding C++20, and exercises it through three graduated labs. The code is header-only and compiles on a host as well as on Cortex-M targets.
+language: "English"
 lang: en-US
+# The mono face used for inline code and listings; \bkMonoFont in the template
+# reads this and the preamble applies it. Keep a font that is installed where
+# you build — JetBrains Mono with the Nerd Font patch is the design face.
+mono-font: "JetBrainsMono Nerd Font"
 # Number of volume parts. The appendices form the part after them; the part
 # pages use this to label the volume parts and to leave the appendices bare.
 volume-count: 7
+# PDF metadata.
+subject: "Embedded systems, real-time firmware, CAN networking and RTOS design in C++20"
+keywords:
+  - embedded systems
+  - real-time systems
+  - CAN bus
+  - CAN FD
+  - RTOS
+  - firmware
+  - C++20
 ...
----

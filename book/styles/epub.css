@@ -80,14 +80,14 @@ tr:nth-child(even) td { background: #F4F1E9; }
 
 /* --- Callout boxes (see book/filters/boxes.lua) ------------------------- */
 
-div.cpbox {
+div.bkbox {
   margin: 1.1em 0;
   padding: 0.7em 0.9em;
   background: #F4F1E9;
   border-left: 4px solid #0E6E62;
 }
 
-div.cpbox > p:first-child {
+div.bkbox > p:first-child {
   font-family: "Lato", sans-serif;
   font-size: 0.8em;
   letter-spacing: 0.06em;
@@ -97,24 +97,24 @@ div.cpbox > p:first-child {
   text-indent: 0;
 }
 
-div.cpbox.designcard { border-left-color: #16233F; }
-div.cpbox.designcard > p:first-child { color: #16233F; }
-div.cpbox.patterncard { border-left-color: #16233F; }
-div.cpbox.patterncard > p:first-child { color: #16233F; }
-div.cpbox.insight { border-left-color: #0E6E62; }
-div.cpbox.pitfall { border-left-color: #9C3B24; }
-div.cpbox.pitfall > p:first-child { color: #9C3B24; }
-div.cpbox.practice { border-left-color: #2B3A67; }
-div.cpbox.practice > p:first-child { color: #2B3A67; }
-div.cpbox.solution { border-left-color: #2B3A67; }
-div.cpbox.solution > p:first-child { color: #2B3A67; }
-div.cpbox.checkpoint { border-left-color: #B4771A; }
-div.cpbox.checkpoint > p:first-child { color: #B4771A; }
-div.cpbox.budget { border-left-color: #16233F; }
-div.cpbox.budget > p:first-child { color: #16233F; }
-div.cpbox.note { border-left-color: #5B6472; }
-div.cpbox.note > p:first-child { color: #5B6472; }
-div.cpbox.draftnote {
+div.bkbox.designcard { border-left-color: #16233F; }
+div.bkbox.designcard > p:first-child { color: #16233F; }
+div.bkbox.patterncard { border-left-color: #16233F; }
+div.bkbox.patterncard > p:first-child { color: #16233F; }
+div.bkbox.insight { border-left-color: #0E6E62; }
+div.bkbox.pitfall { border-left-color: #9C3B24; }
+div.bkbox.pitfall > p:first-child { color: #9C3B24; }
+div.bkbox.practice { border-left-color: #2B3A67; }
+div.bkbox.practice > p:first-child { color: #2B3A67; }
+div.bkbox.solution { border-left-color: #2B3A67; }
+div.bkbox.solution > p:first-child { color: #2B3A67; }
+div.bkbox.checkpoint { border-left-color: #B4771A; }
+div.bkbox.checkpoint > p:first-child { color: #B4771A; }
+div.bkbox.budget { border-left-color: #16233F; }
+div.bkbox.budget > p:first-child { color: #16233F; }
+div.bkbox.note { border-left-color: #5B6472; }
+div.bkbox.note > p:first-child { color: #5B6472; }
+div.bkbox.draftnote {
   background: transparent;
   border-left: 3px dotted #CFC8B8;
   color: #5B6472;

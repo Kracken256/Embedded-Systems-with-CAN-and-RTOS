@@ -525,8 +525,10 @@ header or test body. No `// TODO`, no `...`, no pseudo-code in a production
 listing.
 
 The PDF, EPUB, and cover pipelines are mechanical and are defined by
-`build.sh`, `book/contents.txt`, and `book/metadata.yaml`. The build must not
-edit a source file in `dist/`.
+`build.sh`, the manifests (`book/contents.txt` with the split
+`book/contents-<edition>.txt` overlays), the metadata (`book/metadata.yaml`
+with the `book/metadata-<edition>.yaml` overlays), and `book/editions.txt`.
+The build must not edit a source file in `dist/`.
 ## 14. Chapter implementation registry
 
 The chapter wave is parallel, so every chapter has a reserved header, test, and

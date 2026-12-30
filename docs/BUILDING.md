@@ -10,18 +10,31 @@ The build was developed and tested with:
 | XeLaTeX | TeX Live 2023 or later | PDF typesetting |
 | Python | 3.10 or later | generators and validators |
 | Pillow, NumPy | current | cover and motif rendering |
-| `pdfinfo` | poppler-utils | page count and trim verification |
-| `fc-match` | fontconfig | font fallback for the cover |
+| `pdfinfo`, `pdffonts`, `pdfimages` | poppler-utils | page count, trim and font checks |
+| `gs` | ghostscript | ink-vs-margin check on every page |
+| `fc-match` | fontconfig | font discovery for the cover and the guard |
 
 Fonts used by the interior:
 
 - **TeX Gyre Pagella** — body text and mathematics
 - **TeX Gyre Heros** — headings and running heads
-- **JetBrains Mono** — code listings
+- **JetBrains Mono Nerd Font** — code listings (set by `mono-font:` in
+  `book/metadata.yaml`)
+- **DejaVu Sans** — the preamble's fallback for the few glyphs Pagella lacks
 
 The cover generator falls back to Lato, Liberation Sans, DejaVu Sans Mono, and
 TeX Gyre Pagella when the preferred fonts are absent. Install the TeX Gyre and
-JetBrains Mono packages to reproduce the intended design exactly.
+JetBrains Mono packages to reproduce the intended design exactly; the full
+table is in `book/styles/FONTS.md`.
+
+`scripts/preflight.sh` runs before every `pdf`, `epub` and `all` build and
+fails in a second or two on a missing tool, a missing font family, or a
+manuscript glyph the fonts cannot draw (the glyph guard is
+`python3 scripts/check_fonts.py`). Run it directly to check the machine:
+
+```bash
+./scripts/preflight.sh
+```
 
 ## First build
 
@@ -33,56 +46,70 @@ python3 scripts/scaffold_chapters.py --check
 
 The first command writes `book/styles/embedded.theme` and
 `book/styles/embedded-mono.theme`; they are committed, so it only needs to run
-after a palette change. The PDF lands in `dist/embedded-systems-can-rtos-color.pdf`.
+after a palette change. `./build.sh pdf` prepares both split editions and lands
+`dist/embedded-systems-can-rtos-book-one-color.pdf` and
+`dist/embedded-systems-can-rtos-book-two-color.pdf`.
 
 ## Build targets
 
 | Command | Result |
 |:--|:--|
-| `./build.sh pdf` | Colour interior PDF |
-| `./build.sh pdf --mode mono` | Black-ink interior PDF |
-| `./build.sh epub` | Reflowable EPUB in `dist/` |
+| `./build.sh pdf` | Colour interiors for both split editions |
+| `./build.sh pdf --mode mono` | Black-ink interiors |
+| `./build.sh pdf-color` / `pdf-mono` | Shorthands for the two modes |
+| `./build.sh epub` | One reflowable EPUB per edition in `dist/` |
 | `./build.sh cover` | Paperback wrap, ebook cover, interior motifs |
-| `./build.sh check` | KDP interior validation of the current PDF |
-| `./build.sh all` | Both interiors, cover, EPUB, then both checks |
-| `./build.sh … --book one` | The same commands for Book One |
-| `./build.sh … --book two` | The same commands for Book Two |
-| `./build.sh clean` | Remove generated files |
+| `./build.sh check` | KDP interior validation (default paper/mode) |
+| `./build.sh all` | Both interiors, covers, EPUBs, then both checks |
+| `./build.sh all --edition book-one` | The same pipeline for Book One only |
+| `./build.sh all --edition combined` | The one-volume reference edition |
+| `./build.sh clean` | Remove generated files (the top-level `dist/` only) |
 
-`--paper`, `--trim-w`, `--trim-h`, and `--body-pt` override the values in
-`book/config.env` for a one-off build; the defaults are the published ones.
+`--edition SLUG` restricts any command to one edition listed in
+`book/editions.txt`, or `combined` for the one-volume book; `--book
+one|two|combined` is the compatibility spelling. `--mode`, `--paper`,
+`--trim-w`, `--trim-h`, and `--body-pt` override the values in
+`book/config.env` for a one-off build; `--jobs N` runs up to N independent
+steps at once (bash 4.3+). The defaults are the published ones.
 
 ## The two print books
 
 The full manuscript splits into two KDP paperbacks that keep the book-wide part
-and chapter numbering:
+and chapter numbering. The split editions are listed in `book/editions.txt`
+and are what every command builds unless `--edition` narrows the selection:
 
-| Book | Volumes | Chapters | Pages | Metadata | Manifest |
-|:--|:--|:--|:--|:--|:--|
-| One | I–III | 1–17 | 478 | `book/metadata-book-one.yaml` | `book/contents-book-one.txt` |
-| Two | IV–VII | 18–37 | 624 | `book/metadata-book-two.yaml` | `book/contents-book-two.txt` |
+| Book | Volumes | Chapters | Pages | Metadata overlay | Manifest | Front matter |
+|:--|:--|:--|:--|:--|:--|:--|
+| One | I–III | 1–17 | 478 | `book/metadata-book-one.yaml` | `book/contents-book-one.txt` | `book/frontmatter/book-one/` |
+| Two | IV–VII | 18–37 | 624 | `book/metadata-book-two.yaml` | `book/contents-book-two.txt` | `book/frontmatter/book-two/` |
 
 Book Two starts at Part IV and Chapter 18 via `part-offset` and
-`chapter-offset`; Book One leaves both at zero. The per-book metadata sets
-`front-dir`, and the template's `\cpFrontInput` resolves each front-matter page
-against `book/frontmatter/book-{one,two}/` first, falling back to the shared
-`book/frontmatter/`. Appendices A and B ship in both books; the solutions manual
-is split by chapter range, and Appendix D ships in Book Two only.
+`chapter-offset`; Book One leaves both at zero. Each edition merges its
+metadata overlay over `book/metadata.yaml` (later files win), and `build.sh`
+materialises its front matter into `dist/<stem>/frontmatter/`, where same-named
+pages from `book/frontmatter/book-{one,two}/` replace the shared
+`book/frontmatter/` files. The LaTeX template reads that directory through
+`\bkFrontmatterDir`, so the template itself contains no edition logic.
+Appendices A and B ship in both books; the solutions manual is split by chapter
+range, and Appendix D ships in Book Two only.
 
 ## How the PDF is assembled
 
 1. `book/contents.txt` (or `book/contents-book-{one,two}.txt`) lists the body
    sources relative to the repository root; the split manifests and the
    per-book chapter indexes are generated by `scripts/scaffold_chapters.py`.
-2. `build.sh` concatenates them into `dist/book-body.md` (or
-   `dist/book-{one,two}-body.md`).
-3. Markdown front matter is rendered separately, because it uses different page
-   styles and numbering; an overlay directory may replace any shared section by
-   basename.
-4. Pandoc renders the body with `book/book-template.tex`, `book/styles/preamble.tex`,
-   the four Lua filters, and the selected highlight theme.
+2. `build.sh` concatenates them into
+   `dist/embedded-systems-can-rtos[-book-{one,two}]/body.md`.
+3. The edition's Markdown front matter is materialised into the same work
+   directory — shared pages plus the edition's overlay — and rendered
+   separately, because it uses different page styles and numbering.
+4. Pandoc renders the body with `book/book-template.tex`,
+   `book/styles/preamble.tex`, the Lua filters under `book/filters/`, and the
+   selected highlight theme; the template pulls in the materialised front
+   matter through `\bkFrontmatterDir`.
 5. XeLaTeX runs three times from the repository root; the template includes the
-   designed title, copyright, dedication, epigraph, contents, and colophon pages.
+   designed title, copyright, dedication, epigraph, contents, and colophon
+   pages.
 
 Missing files in `assets/art/` are tolerated: the title and volume ornaments
 degrade to rules. Run `python3 scripts/build_cover.py --art-only` (or
@@ -97,7 +124,9 @@ combined reference edition is 1,068 pages, above KDP's 828-page cap for that
 trim and stock, so the print edition is the two books above: Book One is 478
 pages and Book Two 624 pages, the same in both modes.
 `scripts/kdp_interior_check.py` enforces the limits and reports page-count,
-low-ink, margin, and resolution problems for each book's interior.
+low-ink, margin, and resolution problems. `./build.sh check` validates every
+split edition; `./build.sh check --edition combined` is expected to fail the
+page-count test.
 
 ## Cross-compiling the code
 
@@ -123,17 +152,20 @@ by the chapter's lab.
 
 - **`missing required tool: xelatex`** — install TeX Live and ensure `xelatex`
   is on `PATH`.
-- **Font not found** — install `tex-gyre` and `fonts-jetbrains-mono`, or adjust
-  the font names in `book/styles/preamble.tex`.
+- **Font not found** — install `tex-gyre` and the JetBrains Mono Nerd Font (see
+  `book/styles/FONTS.md`), or adjust the font names in
+  `book/styles/preamble.tex` and `mono-font:` in `book/metadata.yaml`. Preflight
+  names the family that is missing.
+- **Uncovered glyph** — `scripts/check_fonts.py` names the character, and
+  `book/styles/preamble.tex` is where a `\newunicodechar` fallback is added.
 - **Overfull hbox warnings** — the build prints the count and the log path; a
   code block or a long identifier is the usual cause.
 - **Cover generation fails** — check Pillow and NumPy are installed; the fonts
   have fallbacks, so a font error usually means none of the candidates exist.
-- **Duplicated content in one interior** — for a given edition, the PDF and
-  EPUB targets both assemble the same body file, so do not run them
-  concurrently; run `./build.sh pdf`, then `./build.sh pdf --mode mono`, then
-  `./build.sh epub`. Different `--book` selections use distinct body files and
-  output names.
+- **Two builds at once** — two `build.sh` invocations collide in `dist/`; run
+  one at a time and let `--jobs N` parallelise inside it. Each edition has its
+  own work directory, so the editions themselves are safe to build
+  concurrently.
 - **`contents.txt lists a missing file`** — run
   `python3 scripts/scaffold_chapters.py` to regenerate the manifest, or restore
   the missing chapter.

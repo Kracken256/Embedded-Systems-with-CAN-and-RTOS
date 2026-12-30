@@ -29,7 +29,7 @@ function Header(el)
     table.insert(out, pandoc.RawBlock("latex", "\\hypertarget{" .. el.identifier .. "}{}"))
   end
   if el.level == 1 then
-    table.insert(out, pandoc.RawBlock("latex", "\\cpchapterstar{" .. rendered .. "}"))
+    table.insert(out, pandoc.RawBlock("latex", "\\bkchapterstar{" .. rendered .. "}"))
   else
     table.insert(out, pandoc.RawBlock("latex", "\\" .. command .. "*{" .. rendered .. "}"))
   end

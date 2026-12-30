@@ -6,7 +6,9 @@ external fonts to install, no ImageMagick.
 
 What it produces
 ----------------
-assets/cover/
+assets/cover/                       the combined book's cover set
+assets/cover-book-one/              the Book One split edition's cover set
+assets/cover-book-two/              the Book Two split edition's cover set
     paperback-cover-<N>pp.pdf      KDP paperback full wrap (back + spine + front)
     paperback-cover-<N>pp.png      300 dpi proof of the same file
     front-cover-preview.png        front cover only, for thumbnails
@@ -15,6 +17,10 @@ assets/cover/
 assets/art/
     title-motif.png                transparent motif for the title page
     part-0X-*.png                  transparent motif for each part page
+
+The back-cover headline and body copy come from `back-headline` and `back-copy`
+in book/metadata.yaml (with the edition overlay applied by build.sh); the
+built-in copy of each edition is the fallback when those keys are absent.
 
 Amazon KDP rules implemented here
 ---------------------------------
@@ -34,7 +40,8 @@ Amazon KDP rules implemented here
 
 Usage
 -----
-    python3 scripts/build_cover.py --pages 320 --paper cream
+    python3 scripts/build_cover.py --pages 640 --edition book-one
+    python3 scripts/build_cover.py --art-only
     python3 scripts/build_cover.py --spec-only
 """
 
@@ -43,6 +50,7 @@ from __future__ import annotations
 import argparse
 import math
 import random
+import re
 import struct
 import subprocess
 import sys
@@ -61,12 +69,80 @@ from book_config import load_config  # noqa: E402
 
 _CONFIG = load_config()
 
+
+# ---------------------------------------------------------------------------
+#  Metadata — book/metadata.yaml (+ edition overrides), no YAML dependency
+# ---------------------------------------------------------------------------
+def _unquote(value: str) -> str:
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        return value[1:-1]
+    return value
+
+
+def read_metadata(paths: list[Path]) -> dict[str, str]:
+    """Read simple `key: value` scalars and literal/folded block scalars.
+
+    Files are read in order and later files win, so an edition override can
+    replace any base field without repeating the ones it keeps.
+    """
+    meta: dict[str, str] = {}
+    key_re = re.compile(r"^([A-Za-z0-9_-]+)\s*:\s*(.*)$")
+    for path in paths:
+        if not path or not path.is_file():
+            continue
+        lines = path.read_text(encoding="utf-8").splitlines()
+        i = 0
+        while i < len(lines):
+            line = lines[i]
+            if not line or line.lstrip().startswith("#") or line[0].isspace():
+                i += 1
+                continue
+            match = key_re.match(line)
+            if not match:
+                i += 1
+                continue
+            key, raw = match.group(1), match.group(2).strip()
+            if raw in ("|", ">", "|-", ">-", "|+", ">+"):
+                block: list[str] = []
+                i += 1
+                while i < len(lines):
+                    nxt = lines[i]
+                    if nxt.strip() == "":
+                        block.append("")
+                        i += 1
+                        continue
+                    if not nxt[0].isspace():
+                        break
+                    block.append(nxt.strip())
+                    i += 1
+                joiner = " " if raw.startswith(">") else "\n"
+                meta[key] = joiner.join(block).strip()
+                continue
+            meta[key] = _unquote(raw)
+            i += 1
+    return meta
+
+
+def metadata_paths(explicit: list[Path]) -> list[Path]:
+    if explicit:
+        return explicit
+    base = ROOT / "book" / "metadata.yaml"
+    return [base] if base.is_file() else []
+
+
+def back_copy_paragraphs(text: str) -> list[str]:
+    """Split `back-copy` into one paragraph per blank line, whitespace folded."""
+    paragraphs = re.split(r"\n\s*\n", text)
+    return [" ".join(p.split()) for p in paragraphs if p.strip()]
+
+
 # ---------------------------------------------------------------------------
 #  Book geometry (inches)
 # ---------------------------------------------------------------------------
-TRIM_W = float(_CONFIG.get("CP_TRIM_W", "8"))
-TRIM_H = float(_CONFIG.get("CP_TRIM_H", "10"))
-DEFAULT_PAPER = _CONFIG.get("CP_PAPER", "white")
+TRIM_W = float(_CONFIG.get("BK_TRIM_W", "8"))
+TRIM_H = float(_CONFIG.get("BK_TRIM_H", "10"))
+DEFAULT_PAPER = _CONFIG.get("BK_PAPER", "white")
 BLEED = 0.125
 SAFE = 0.25           # KDP safety margin from the trim edge
 SPINE_CLEAR = 0.0625  # clearance between spine text and the fold
@@ -848,8 +924,11 @@ VOLUME_BLURB = {
     7: "Automotive & wireless: FlexRay, SOME/IP, black channel, BLE/LoRa, gateways",
 }
 
-# One entry per published product. The combined edition is the full book; the
-# two split editions are separate KDP paperbacks whose covers must stand alone.
+# One entry per published product, keyed by the edition slug build.sh passes
+# with --edition: `combined` for the full book, `book-one`/`book-two` for the
+# split paperbacks whose covers must stand alone. `back_body` is the fallback
+# back-cover copy; `back-headline` and `back-copy` from book/metadata.yaml
+# (+ the edition overlay) override it when present.
 EDITIONS = {
     "combined": {
         "label": "",
@@ -868,7 +947,7 @@ EDITIONS = {
         ],
         "back_parts": [(n, VOLUME_BLURB[n]) for n in range(1, 8)],
     },
-    "one": {
+    "book-one": {
         "label": "Book One",
         "subtitle_extra": ["Book One · Bare Metal Foundations,",
                            "RTOS Safety, and CAN Protocols"],
@@ -885,7 +964,7 @@ EDITIONS = {
         ],
         "back_parts": [(n, VOLUME_BLURB[n]) for n in (1, 2, 3)],
     },
-    "two": {
+    "book-two": {
         "label": "Book Two",
         "subtitle_extra": ["Book Two · Board-Level Serial, Fieldbuses,",
                            "Industrial Ethernet, and Automotive Wireless"],
@@ -917,7 +996,8 @@ def draw_back(cover: Image.Image, geom: Geometry, book: FontBook,
 
     headline_font = book.get("serif", 17.5)
     y = geom.px(1.38)
-    for line in wrap_text(draw, BACK_HEADLINE, headline_font, width):
+    for line in wrap_text(draw, edition.get("headline") or BACK_HEADLINE,
+                          headline_font, width):
         draw.text((left, y), line, font=headline_font, fill=CREAM + (255,))
         y += int(headline_font.size * 1.22)
 
@@ -1155,7 +1235,7 @@ def export_art(art_dir: Path, size: int = 1200) -> list[Path]:
 
     Two sets are written: the colour set into `art_dir`, and a pure black
     line-art set into `art_dir/mono` that the black-ink interior uses (see
-    \\cpArtPath in book/styles/preamble.tex).
+    \\bkArtPath in book/styles/preamble.tex).
     """
     art_dir.mkdir(parents=True, exist_ok=True)
     mono_dir = art_dir / "mono"
@@ -1270,6 +1350,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="cover output directory")
     parser.add_argument("--art", type=Path, default=ROOT / "assets" / "art",
                         help="interior motif output directory")
+    parser.add_argument("--metadata", type=Path, action="append", default=[],
+                        help="metadata YAML file (repeatable; later files win; "
+                             "defaults to book/metadata.yaml)")
     parser.add_argument("--spec-only", action="store_true",
                         help="print the specification and exit")
     parser.add_argument("--art-only", action="store_true",
@@ -1277,7 +1360,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--edition", choices=sorted(EDITIONS), default="combined",
                         help="cover copy for the combined book or a split edition")
     args = parser.parse_args(argv)
-    edition = EDITIONS[args.edition]
+
+    # --art-only writes only the interior motifs, so it must not create the
+    # cover output directory or the spec sheet on the way.
+    if args.art_only:
+        motifs = export_art(args.art)
+        print(f"interior art : {len(motifs)} colour motifs + a mono set -> {args.art}")
+        return 0
+
+    # Cover text: the edition's built-in copy, overridden by metadata keys
+    # (`back-headline`, `back-copy`) when the files provide them. build.sh
+    # passes the base metadata first and the edition overlay second, so the
+    # split covers get the split copy and the combined cover the base copy.
+    meta = read_metadata(metadata_paths(args.metadata))
+    edition = dict(EDITIONS[args.edition])
+    if meta.get("back-headline"):
+        edition["headline"] = meta["back-headline"]
+    if meta.get("back-copy"):
+        paragraphs = back_copy_paragraphs(meta["back-copy"])
+        if paragraphs:
+            edition["back_body"] = paragraphs
 
     geom = Geometry(pages=args.pages, paper=args.paper, dpi=args.dpi,
                     trim_w=args.trim_w, trim_h=args.trim_h)
@@ -1287,10 +1389,6 @@ def main(argv: list[str] | None = None) -> int:
     (args.out / "cover-spec.md").write_text(spec, encoding="utf-8")
     if args.spec_only:
         print(spec)
-        return 0
-    if args.art_only:
-        motifs = export_art(args.art)
-        print(f"interior art : {len(motifs)} colour motifs + a mono set -> {args.art}")
         return 0
 
     print(f"trim size    : {geom.trim_w:g} x {geom.trim_h:g} in")

@@ -1,61 +1,75 @@
 % ===========================================================================
-%  Embedded Systems with CAN and RTOS — Pandoc LaTeX template
+%  book/book-template.tex — Pandoc LaTeX template
+%  Embedded Systems with CAN and RTOS (shared build system)
 %
 %  Architecture
 %  ------------
 %  *  pandoc's syntax-highlighting macros -> Highlighting/Shaded verbatim
 %  *  book/styles/preamble.tex           -> typography, colours, boxes, headers
-%  *  book/frontmatter/*.tex             -> designed meta pages
-%  *  --include-before-body              -> rendered Markdown front matter
+%  *  book/frontmatter/*.tex             -> designed meta pages (title, copyright…)
+%  *  --include-before-body              -> rendered markdown front matter
 %  *  the document body                  -> volumes, chapters, appendices
+%
+%  Supplied by build.sh from book/config.env / book/metadata.yaml:
+%    --metadata trim-width / trim-height  the KDP trim, in inches
+%    --metadata body-pt                   body type size, in points
+%    --metadata class-pt                  the nearest standard class size (10/11/12)
+%    --metadata print-mode                color | mono
+%    --metadata frontmatter-dir           materialised front-matter directory
+%                                         (base pages, with an edition overlay already merged)
+%    --metadata art-dir                   generated-artwork directory
+%    --metadata mono-highlight            present only for the mono interior
+%                                         (loads the generated mono token macros)
+%    --metadata part-offset               optional: where the part counter starts
+%                                         (Book Two opens at Part IV, so 3)
+%    --metadata chapter-offset            optional: where the chapter counter starts
+%                                         (Book Two opens at Chapter 18, so 17)
+%    --metadata volume-count              number of volume parts before the appendices
+%
+%  LaTeX is invoked from the repository root with -output-directory=dist so
+%  that the relative \input paths below resolve. Use ./build.sh.
 % ===========================================================================
 
-% The trim is applied by geometry in the preamble, which reads \cpTrimW and
-% \cpTrimH defined below from book/config.env. The standard classes do not
-% understand a "paper=W:H" option, so it lives with geometry.
+% The trim is applied by \usepackage{geometry} in the preamble, which reads
+% \bkTrimW / \bkTrimH (defined just below from book/config.env). The standard
+% classes do not understand a "paper=W:H" option, so it lives with geometry
+% rather than in the class options.
+%
+% The body size has to be settled *before* the class is loaded, because the
+% class option decides the class's own size definitions and spacing defaults;
+% the fractional part of a body size (9.5 pt) is applied on top of the nearest
+% standard size by \changefontsize in book/styles/preamble.tex.
 \documentclass[$if(class-pt)$$class-pt$$else$10$endif$pt,twoside,openright]{book}
 
-% Render mode for book/styles/preamble.tex.
-\def\cpMode{$if(print-mode)$$print-mode$$else$color$endif$}
-\def\cpTrimW{$trim-width$}
-\def\cpTrimH{$trim-height$}
-\def\cpClassPt{$if(class-pt)$$class-pt$$else$10$endif$}
-\def\cpBodyPt{$if(body-pt)$$body-pt$$else$10$endif$}
-\newcommand{\cpTrimLabel}{\cpTrimW\,\ensuremath{\times}\,\cpTrimH}
+% Render mode for book/styles/preamble.tex. \bkMode is what the preamble tests
+% to choose the palette, the box chrome and the artwork directory.
+\def\bkMode{$if(print-mode)$$print-mode$$else$color$endif$}
+\def\bkTrimW{$trim-width$}
+\def\bkTrimH{$trim-height$}
+% Body type size, in points: \bkClassPt is the standard size the class was
+% loaded at, \bkBodyPt is the size the design is actually set at.
+\def\bkClassPt{$if(class-pt)$$class-pt$$else$10$endif$}
+\def\bkBodyPt{$if(body-pt)$$body-pt$$else$10$endif$}
+% Where this build's front matter and artwork live (build.sh materialises the
+% front matter so edition overlays are already merged).
+\def\bkFrontmatterDir{$if(frontmatter-dir)$$frontmatter-dir$$else$book/frontmatter$endif$}
+\def\bkArtDir{$if(art-dir)$$art-dir$$else$assets/art$endif$}
+% Human-readable label (e.g. "8 × 10") for the copyright page and the colophon.
+\newcommand{\bkTrimLabel}{\bkTrimW\,\ensuremath{\times}\,\bkTrimH}
 
-% Per-book build knobs, set by book/metadata-book-*.yaml. The combined build
-% sets none of them: the front matter resolves to the shared directory and the
-% part and chapter counters start at zero.
-\def\cpFrontDir{$if(front-dir)$$front-dir$$else$book/frontmatter$endif$}
-\def\cpPartOffset{$if(part-offset)$$part-offset$$else$0$endif$}
-\def\cpChapterOffset{$if(chapter-offset)$$chapter-offset$$else$0$endif$}
+% Per-edition build knobs, set by book/metadata-book-*.yaml (the base
+% book/metadata.yaml leaves them at the shared defaults). The combined build
+% sets none of the offsets: its part and chapter counters start at zero and
+% \bkVolumeCount is the full seven volume parts.
+\def\bkPartOffset{$if(part-offset)$$part-offset$$else$0$endif$}
+\def\bkChapterOffset{$if(chapter-offset)$$chapter-offset$$else$0$endif$}
 % Number of volume parts in this edition. The appendices part follows them, so
 % the part pages can tell the two apart.
-\def\cpVolumeCount{$if(volume-count)$$volume-count$$else$7$endif$}
-
-% A front-matter page is resolved against the per-book overlay first, then the
-% shared directory, so a book carries only the pages that differ.
-\newcommand{\cpFrontInput}[1]{%
-  \IfFileExists{\cpFrontDir/#1}{\input{\cpFrontDir/#1}}{\input{book/frontmatter/#1}}}
-
-$highlighting-macros$
-
-% Fallbacks for the highlighting token macros, so code blocks in the front
-% matter are styled even when the body itself has no listings.
-$if(mono-highlight)$
-\input{book/styles/highlighting-macros-mono.tex}
-$else$
-\input{book/styles/highlighting-macros.tex}
-$endif$
-
-\input{book/styles/preamble.tex}
-
-% --- Helper macros normally supplied by Pandoc's default template ----------
-\providecommand{\tightlist}{%
-  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
-\providecommand{\pandocbounded}[1]{#1}
+\def\bkVolumeCount{$if(volume-count)$$volume-count$$else$7$endif$}
 
 % --- Metadata macros (single source: book/metadata.yaml) -------------------
+% Defined before the preamble is loaded: the preamble selects the mono face
+% through \bkMonoFont, and front-matter pages use the rest.
 \newcommand{\booktitle}{$title$}
 \newcommand{\booksubtitle}{$subtitle$}
 \newcommand{\bookshorttitle}{$short-title$}
@@ -65,34 +79,57 @@ $endif$
 \newcommand{\bookcopyrightyear}{$copyright-year$}
 \newcommand{\bookisbnpaperback}{$isbn-paperback$}
 \newcommand{\booklanguage}{$language$}
+\newcommand{\bkMonoFont}{$if(mono-font)$$mono-font$$else$JetBrainsMono Nerd Font$endif$}
+
+$highlighting-macros$
+
+% Fallbacks for the highlighting token macros, so that code blocks in the front
+% matter (rendered separately) are styled even when the body has no listings.
+% The book ships a custom highlight theme (BK_HIGHLIGHT_THEME) whose token
+% macros live in book/styles/highlighting-macros*.tex; both files are optional
+% and skipped when absent.
+$if(mono-highlight)$
+\IfFileExists{book/styles/highlighting-macros-mono.tex}{\input{book/styles/highlighting-macros-mono.tex}}{}
+$else$
+\IfFileExists{book/styles/highlighting-macros.tex}{\input{book/styles/highlighting-macros.tex}}{}
+$endif$
+
+\input{book/styles/preamble.tex}
+
+% --- Helper macros normally supplied by pandoc's default template ----------
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+% Pandoc 3.1+ wraps images in \pandocbounded when it cannot measure them.
+\providecommand{\pandocbounded}[1]{#1}
 
 \hypersetup{
   pdftitle    = {\booktitle: \booksubtitle},
   pdfauthor   = {\bookauthor},
-  pdfsubject  = {Embedded systems, real-time operating systems, CAN bus,
-                 and concurrent system design in C++20},
-  pdfkeywords = {embedded systems, CAN bus, CAN FD, RTOS, real-time firmware,
-                 microcontroller, concurrency, C++20, MISRA},
+  pdfsubject  = {$subject$},
+  pdfkeywords = {$for(keywords)$$keywords$$sep$, $endfor$},
   pdfcreator  = {Pandoc + XeLaTeX},
 }
 
 \begin{document}
 
 % ===========================  FRONT MATTER  ================================
+% The designed pages come from \bkFrontmatterDir. Every page is optional: a
+% build ships the base set with the edition overlay, if any, already merged
+% over it (build.sh materialises the directory before pandoc runs).
 \frontmatter
 \pagestyle{empty}
 
-\cpFrontInput{00-titlepage.tex}
+\IfFileExists{\bkFrontmatterDir/00-titlepage.tex}{\input{\bkFrontmatterDir/00-titlepage.tex}}{}
 \clearpage
-\cpFrontInput{01-copyright.tex}
+\IfFileExists{\bkFrontmatterDir/01-copyright.tex}{\input{\bkFrontmatterDir/01-copyright.tex}}{}
 \cleardoublepage
-\cpFrontInput{02-dedication.tex}
+\IfFileExists{\bkFrontmatterDir/02-dedication.tex}{\input{\bkFrontmatterDir/02-dedication.tex}}{}
 \cleardoublepage
-\cpFrontInput{03-epigraph.tex}
+\IfFileExists{\bkFrontmatterDir/03-epigraph.tex}{\input{\bkFrontmatterDir/03-epigraph.tex}}{}
 \cleardoublepage
 
 \pagestyle{fancy}
-\cpFrontInput{04-contents.tex}
+\IfFileExists{\bkFrontmatterDir/04-contents.tex}{\input{\bkFrontmatterDir/04-contents.tex}}{}
 
 $for(include-before)$
 $include-before$
@@ -100,17 +137,17 @@ $endfor$
 
 % =============================  MAIN MATTER  ===============================
 \mainmatter
-% Book Two continues the global part and chapter counters; the combined build
-% leaves both at zero.
-\setcounter{part}{\cpPartOffset}
-\setcounter{chapter}{\cpChapterOffset}
+% Book Two continues the global part and chapter counters of the two-book set;
+% the combined build leaves both at zero, and Book One states them explicitly.
+\setcounter{part}{\bkPartOffset}
+\setcounter{chapter}{\bkChapterOffset}
 $body$
 
 % ===========================  BACK MATTER  =================================
 \backmatter
-\cpFrontInput{90-colophon.tex}
+\IfFileExists{\bkFrontmatterDir/90-colophon.tex}{\input{\bkFrontmatterDir/90-colophon.tex}}{}
 
-% End on an even page count so that a printed spread has both leaves.
+% End on an even page count so that a printed spread always has both leaves.
 \cleardoublepage
 
 \end{document}

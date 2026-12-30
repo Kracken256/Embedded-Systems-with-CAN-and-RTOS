@@ -10,14 +10,14 @@ Usage
 -----
     python3 scripts/book_config.py               # print KEY=VALUE lines
     python3 scripts/book_config.py --shell       # same, for `eval` / `source`
-    python3 scripts/book_config.py --get TRIM_W  # one value (bare or CP_-prefixed)
+    python3 scripts/book_config.py --get TRIM_W  # one value (bare or BK_-prefixed)
     python3 scripts/book_config.py --json
 
 Importable as well::
 
     from book_config import load_config
     cfg = load_config()
-    trim_w = float(cfg["CP_TRIM_W"])
+    trim_w = float(cfg["BK_TRIM_W"])
 """
 
 from __future__ import annotations
@@ -33,11 +33,11 @@ CONFIG = ROOT / "book" / "config.env"
 # Fallbacks keep the tools usable even if the file is missing or partial. They
 # mirror the shipped book's trim, which is where the page caps are tightest.
 DEFAULTS: dict[str, str] = {
-    "CP_TRIM_W": "8",
-    "CP_TRIM_H": "10",
-    "CP_BODY_PT": "10",
-    "CP_PAPER": "white",
-    "CP_MODE": "color",
+    "BK_TRIM_W": "8",
+    "BK_TRIM_H": "10",
+    "BK_BODY_PT": "10",
+    "BK_PAPER": "white",
+    "BK_MODE": "color",
 }
 
 
@@ -70,14 +70,14 @@ def main() -> int:
     parser.add_argument("--shell", action="store_true",
                         help="print KEY=VALUE lines suitable for `eval`")
     parser.add_argument("--get", metavar="KEY",
-                        help="print a single value ('TRIM_W' or 'CP_TRIM_W')")
+                        help="print a single value ('TRIM_W' or 'BK_TRIM_W')")
     parser.add_argument("--json", action="store_true", help="print JSON")
     args = parser.parse_args()
 
     values = load_config()
 
     if args.get:
-        key = args.get if args.get in values else f"CP_{args.get}"
+        key = args.get if args.get in values else f"BK_{args.get}"
         if key not in values:
             print(f"error: unknown config key '{args.get}'", file=sys.stderr)
             return 1

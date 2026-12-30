@@ -1,7 +1,9 @@
 ---
 # ---------------------------------------------------------------------------
-# Book One metadata. `./build.sh … --book one` reads this file instead of the
-# shared book/metadata.yaml, so every value the template needs lives here.
+# Book One overrides. Read after book/metadata.yaml, so every value here wins
+# over the shared file; build.sh passes both to pandoc for the `book-one`
+# edition, which has its own contents-book-one.txt manifest,
+# book/frontmatter/book-one/ pages, cover directory and output names.
 # ---------------------------------------------------------------------------
 title: "Embedded Systems with CAN and RTOS"
 subtitle: "Book One — Bare Metal Foundations, RTOS Safety, and CAN Protocols"
@@ -11,14 +13,22 @@ tagline: "17 chapters · 3 volumes · C++20"
 edition: "First Edition"
 copyright-year: "2026"
 # Paperback ISBN-13 for Book One. This is an example allocation with a valid
-# EAN-13 check digit; replace it with the publisher-assigned ISBN before retail
-# release. Book Two carries 978-1-2345-6790-3.
+# EAN-13 check digit; replace it with the publisher-assigned ISBN before
+# retail release. Book Two carries 978-1-2345-6790-3.
 isbn-paperback: "978-1-2345-6789-7"
-language: "C++20"
+# Back-cover copy for this edition (one paragraph per blank line; see
+# book/metadata.yaml for the format).
+back-copy: |
+  A real-time system is not fast. It is predictable. This book treats the worst case as the primary object of design: the interrupt that must arrive, the task that must complete, and the frame that must win arbitration before the deadline expires.
+
+  This is Book One of a two-book set. Three volumes build the foundation: the machine-level contract of Volume I, the schedulable kernel of Volume II, and the CAN protocol stack of Volume III. Chapters 1–17, with the register maps and the worked solutions for this book.
+
+  Every chapter states a problem, isolates the invariant that solves it, implements the mechanism in freestanding C++20, and exercises it through three graduated labs. The code is header-only and compiles on a host as well as on Cortex-M targets.
+language: "English"
 lang: en-US
-front-dir: "book/frontmatter/book-one"
+# Book One opens at Part I / Chapter 1; the offsets are stated explicitly so a
+# change to the companion file cannot shift this book's banners.
 part-offset: 0
 chapter-offset: 0
 volume-count: 3
 ...
----

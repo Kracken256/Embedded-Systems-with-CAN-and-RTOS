@@ -66,35 +66,42 @@ working agreement for changing the repository.
 ## Build the book
 
 Requirements: Pandoc 3.x, XeLaTeX (TeX Live 2023 or later), Python 3 with Pillow
-and NumPy, and the fonts named in `book/styles/preamble.tex` (TeX Gyre Pagella,
-TeX Gyre Heros, JetBrains Mono). See `docs/BUILDING.md` for details.
+and NumPy, and the fonts named in `book/styles/FONTS.md` (TeX Gyre Pagella, TeX
+Gyre Heros, JetBrains Mono). A preflight check verifies the toolchain, the
+fonts, and the glyph coverage before each build; see `docs/BUILDING.md`.
 
 ```bash
 python3 scripts/make_highlight_theme.py   # syntax-highlighting themes
 python3 scripts/scaffold_chapters.py      # refresh stubs and the manifests
-./build.sh pdf                            # colour interior -> dist/
-./build.sh pdf --mode mono                # black-ink interior
-./build.sh epub                           # reflowable EPUB
-./build.sh cover                          # KDP wrap, ebook cover, interior motifs
+./build.sh pdf                            # colour interiors (both editions) -> dist/
+./build.sh pdf --mode mono                # black-ink interiors
+./build.sh epub                           # reflowable EPUBs
+./build.sh cover                          # KDP wrap, ebook covers, interior motifs
 ./build.sh check                          # KDP interior validation
 
-./build.sh all --book one                 # Book One: interiors, cover, EPUB, checks
-./build.sh all --book two                 # Book Two: same
+./build.sh all                            # both editions: interiors, covers, EPUBs, checks
+./build.sh all --edition book-one         # Book One only
+./build.sh all --edition book-two         # Book Two only
+./build.sh all --edition combined         # the one-volume reference edition
 ```
 
-The physical book is configured in `book/config.env` (8 × 10 in, 10 pt body,
-white paper). The combined build reads `book/metadata.yaml` and the running
-order in `book/contents.txt`; a split build reads
-`book/metadata-book-{one,two}.yaml` and `book/contents-book-{one,two}.txt`, and
-resolves its front matter against `book/frontmatter/book-{one,two}/` before the
-shared directory. The running order is generated from the catalogue in
+The build ships as two split editions, listed in `book/editions.txt`; every
+command builds both unless `--edition SLUG` narrows it. The physical book is
+configured in `book/config.env` (8 × 10 in, 10 pt body, white paper). Both
+editions read the shared `book/metadata.yaml` and the master order in
+`book/contents.txt`, then merge their overlays:
+`book/metadata-book-{one,two}.yaml`, `book/contents-book-{one,two}.txt`, and
+`book/frontmatter/book-{one,two}/` pages that replace same-named shared front
+matter. `--edition combined` selects the base metadata and manifest with no
+overlay. The running order is generated from the catalogue in
 `scripts/scaffold_chapters.py`, not hand-edited.
 
-The combined interior is a reference edition. It is 1,068 pages. KDP caps an
-8 × 10 white-paper paperback at 828 pages, so the print edition is published as
-the two books above: Book One is 478 pages and Book Two 624 pages, identical in
-the colour and mono modes. `./build.sh check --book one` and `--book two`
-validate each interior against the same trim, margin, and page-count rules.
+The combined interior is a reference edition: 1,068 pages. KDP caps an 8 × 10
+white-paper paperback at 828 pages, so the print edition is the two books above,
+478 and 624 pages, identical in the colour and mono modes. `./build.sh check`
+validates each split interior against the same trim, margin, and page-count
+rules; the combined build intentionally exceeds the KDP page cap. `./build.sh
+all --jobs N` runs independent steps N at a time.
 
 ## Build and test the code
 

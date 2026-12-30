@@ -33,9 +33,12 @@ The same generator writes the two print-edition manifests
 `book/contents-book-one.txt` (Volumes I–III, Chapters 1–17) and
 `book/contents-book-two.txt` (Volumes IV–VII, Chapters 18–37), plus the
 matching per-book chapter indexes under `book/frontmatter/book-{one,two}/`.
-Build a print edition with `./build.sh … --book one|two`; the metadata files
+Build a print edition with `./build.sh all --edition book-one|book-two` (the
+splits are listed in `book/editions.txt` and are the default target; `--book
+one|two` is the compatibility spelling); the metadata overlays
 `book/metadata-book-{one,two}.yaml` set the title-page band, ISBN, and the
-part/chapter offsets that keep the book-wide numbering.
+part/chapter offsets that keep the book-wide numbering, and merge over
+`book/metadata.yaml`.
 
 Volumes IV–VII use the three-level namespaces and the chapter registry in
 `SPEC.md` §16–§17. The shared base headers `serial/serial_types.hpp`,
@@ -144,16 +147,22 @@ in `SPEC.md` §11 are mandatory; a local symbol gets its own variable table.
 ```bash
 python3 scripts/make_highlight_theme.py   # regenerate syntax themes
 python3 scripts/scaffold_chapters.py --check
-./build.sh pdf                            # colour interior -> dist/*.pdf
-./build.sh pdf --mode mono                # black-ink interior
-./build.sh epub                           # reflowable EPUB
+./build.sh pdf                            # colour interiors (both editions) -> dist/
+./build.sh pdf --mode mono                # black-ink interiors
+./build.sh epub                           # reflowable EPUBs
 ./build.sh cover                          # KDP wrap + interior motifs
-./build.sh check                          # KDP interior validation
-./build.sh all --book one                 # Book One print edition (Vols I–III)
-./build.sh all --book two                 # Book Two print edition (Vols IV–VII)
+./build.sh check                          # KDP interior validation (both splits)
+./build.sh all --edition book-one         # Book One print edition (Vols I–III)
+./build.sh all --edition book-two         # Book Two print edition (Vols IV–VII)
 make verify-code                          # CMake build + ctest on the host
 make check-links                          # relative-link scan over Markdown
 ```
+
+The two split editions are the default build targets; `--edition SLUG`
+narrows any command to one of them (or to the explicit `combined`
+one-volume book, whose `check` exceeds KDP's page cap by design). Every
+`pdf`, `epub` and `all` build starts with `scripts/preflight.sh`, which
+checks the toolchain, the font families, and the manuscript's glyph coverage.
 
 The PDF pipeline is Pandoc 3.x → XeLaTeX, run from the repository root. Missing
 `assets/art/*.png` files degrade to rules, so a cover build is not a

@@ -1,0 +1,11 @@
+# One slug per line. Each split edition reuses book/contents.txt with its own
+# contents-<slug>.txt manifest, metadata-<slug>.yaml overlay and
+# book/frontmatter/<slug>/ pages; the slug also names its cover directory
+# (assets/cover-<slug>) and its output files (dist/<slug>-<slug>-<mode>.pdf —
+# the first <slug> is BK_SLUG, the second the edition).
+#
+# These two are the KDP-valid paperbacks and are what `all` and `check` build
+# by default. The combined one-volume book is NOT listed: build it explicitly
+# with `--edition combined`.
+book-one
+book-two
